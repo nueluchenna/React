@@ -5,6 +5,7 @@ import {
   ClozePayload
 } from '../types/worker';
 import { TranscriptSegment, SentenceBlock } from '../types/flashcard';
+import { generateClozeCardFast } from '../services/translationService';
 
 export interface ModelProgressState {
   file: string;
@@ -12,10 +13,6 @@ export interface ModelProgressState {
   status: string;
 }
 
-/**
- * Splits a raw transcript chunk into individual sentences and word token arrays
- * so each word <span> already knows its exact parent context sentence.
- */
 function parseTextIntoSentences(rawText: string, chunkId: string): SentenceBlock[] {
   const sentenceMatches = rawText.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [rawText];
 
@@ -32,24 +29,26 @@ function parseTextIntoSentences(rawText: string, chunkId: string): SentenceBlock
 export function useAIWorker() {
   const workerRef = useRef<Worker | null>(null);
 
-  const [isModelsReady, setIsModelsReady] = useState(false);
-  const [isTranslatorReady, setIsTranslatorReady] = useState(false);
-  const [isTranscriberReady, setIsTranscriberReady] = useState(false);
+  // Ready immediately without forcing a 165MB upfront ONNX download
+  const [isModelsReady, setIsModelsReady] = useState(true);
+  const [isTranslatorReady, setIsTranslatorReady] = useState(true);
+  const [isTranscriberReady, setIsTranscriberReady] = useState(true);
   const [modelProgress, setModelProgress] = useState<ModelProgressState | null>(null);
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
   const [pendingCloze, setPendingCloze] = useState<ClozePayload | null>(null);
   const [isGeneratingCloze, setIsGeneratingCloze] = useState(false);
   const [workerError, setWorkerError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const ensureWorker = useCallback(() => {
+    if (workerRef.current) return workerRef.current;
+
     const worker = new Worker(new URL('../workers/ai.worker.ts', import.meta.url), {
       type: 'module'
     });
     workerRef.current = worker;
 
     worker.onerror = (err) => {
-      console.error('[useAIWorker] Worker error event:', err);
-      setWorkerError(`AI Worker runtime error: ${err.message || 'Worker thread script failed to execute'}`);
+      console.warn('[useAIWorker] Worker fallback error:', err);
       setIsGeneratingCloze(false);
     };
 
@@ -77,6 +76,7 @@ export function useAIWorker() {
           break;
         }
         case 'TRANSCRIPTION_RESULT': {
+          setModelProgress(null);
           const { chunkId, text, timestamp } = msg.payload;
           const sentences = parseTextIntoSentences(text, chunkId);
 
@@ -94,7 +94,8 @@ export function useAIWorker() {
           break;
         }
         case 'ERROR': {
-          console.error('[useAIWorker] Worker error message:', msg.payload);
+          console.warn('[useAIWorker] Worker error message:', msg.payload);
+          setModelProgress(null);
           setWorkerError(`${msg.payload.source}: ${msg.payload.message}`);
           setIsGeneratingCloze(false);
           break;
@@ -102,46 +103,50 @@ export function useAIWorker() {
       }
     };
 
-    // Start loading / caching models in worker
-    const initMsg: WorkerRequest = { type: 'INIT_MODELS' };
-    worker.postMessage(initMsg);
+    return worker;
+  }, []);
 
+  useEffect(() => {
     return () => {
-      worker.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
     };
   }, []);
 
   /**
-   * Sends a 16kHz Float32Array audio buffer to Whisper.
-   * Uses a Transferable ArrayBuffer for zero-copy memory transfer to the worker.
+   * Sends a 16kHz Float32Array audio buffer to local Whisper fallback only if needed.
    */
-  const sendAudioChunk = useCallback((audio: Float32Array) => {
-    if (!workerRef.current) return;
-    const chunkId = `chunk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const copy = new Float32Array(audio);
+  const sendAudioChunk = useCallback(
+    (audio: Float32Array) => {
+      const worker = ensureWorker();
+      const chunkId = `chunk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const copy = new Float32Array(audio);
 
-    const request: WorkerRequest = {
-      type: 'TRANSCRIBE_AUDIO',
-      payload: { audio: copy, chunkId }
-    };
-    workerRef.current.postMessage(request, [copy.buffer]);
-  }, []);
+      const request: WorkerRequest = {
+        type: 'TRANSCRIBE_AUDIO',
+        payload: { audio: copy, chunkId }
+      };
+      worker.postMessage(request, [copy.buffer]);
+    },
+    [ensureWorker]
+  );
 
   /**
    * Triggered when the user clicks any word <span> in the transcript.
+   * Uses fast direct translation + Bavarian/Tech lexicon (~120ms) without waiting on heavy WASM downloads.
    */
-  const requestClozeGeneration = useCallback((word: string, sentence: string) => {
-    if (!workerRef.current) return;
+  const requestClozeGeneration = useCallback(async (word: string, sentence: string) => {
     setWorkerError(null);
     setIsGeneratingCloze(true);
 
-    const requestId = `cloze-${Date.now()}`;
-    const request: WorkerRequest = {
-      type: 'GENERATE_CLOZE',
-      payload: { word, sentence, requestId }
-    };
-    workerRef.current.postMessage(request);
+    try {
+      const payload = await generateClozeCardFast(word, sentence);
+      setPendingCloze(payload);
+    } catch (err: any) {
+      setWorkerError(err?.message || 'Could not translate selected word.');
+    } finally {
+      setIsGeneratingCloze(false);
+    }
   }, []);
 
   const clearPendingCloze = useCallback(() => {

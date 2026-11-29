@@ -2,6 +2,7 @@ import React from 'react';
 import { TranscriptSegment } from '../../types/flashcard';
 import { Volume2, Sparkles, Radio } from 'lucide-react';
 import { ttsService } from '../../services/ttsService';
+import { classifyGermanToken } from '../../services/translationService';
 
 interface InteractiveTranscriptProps {
   segments: TranscriptSegment[];
@@ -21,8 +22,8 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
         <p className="text-slate-300 font-medium">No live transcript yet</p>
         <p className="text-xs text-slate-500 max-w-md mx-auto">
           Tap <strong>Start Live Transcribe</strong> during your lecture or paste a German technical
-          sentence above. Click any unfamiliar word to translate it in context and create an FSRS
-          Cloze flashcard.
+          sentence above. Technical terms (<span className="text-blue-300">blue</span>) and Bavarian
+          dialect (<span className="text-amber-300">amber</span>) are auto-highlighted.
         </p>
       </div>
     );
@@ -30,10 +31,18 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-4 max-h-[60vh] overflow-y-auto">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
         <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
           Interactive Transcript (Tap any word to capture)
         </span>
+        <div className="flex items-center gap-3 text-[11px] text-slate-400">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-blue-400" /> Tech Vocab
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-amber-400" /> Bavarian
+          </span>
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -54,15 +63,32 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
                 </button>
 
                 <p className="text-base leading-relaxed text-slate-100 flex flex-wrap gap-x-1.5 gap-y-1">
-                  {sentence.words.map((word, idx) => (
-                    <span
-                      key={`${sentence.sentenceId}-w-${idx}`}
-                      onClick={() => onWordSelect(word, sentence.rawText)}
-                      className="cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-600/30 hover:text-blue-200 active:bg-blue-600 active:text-white transition select-none border border-transparent hover:border-blue-500/40"
-                    >
-                      {word}
-                    </span>
-                  ))}
+                  {sentence.words.map((word, idx) => {
+                    const tokenType = classifyGermanToken(word);
+                    const badgeStyle =
+                      tokenType === 'bavarian'
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-500/40 font-medium'
+                        : tokenType === 'tech'
+                        ? 'bg-blue-500/15 text-blue-200 border-blue-500/35 font-medium'
+                        : 'border-transparent';
+
+                    return (
+                      <span
+                        key={`${sentence.sentenceId}-w-${idx}`}
+                        onClick={() => onWordSelect(word, sentence.rawText)}
+                        title={
+                          tokenType === 'bavarian'
+                            ? 'Bavarian expression — tap to translate & normalize to Hochdeutsch'
+                            : tokenType === 'tech'
+                            ? 'Technical vocabulary — tap to create Cloze flashcard'
+                            : 'Tap to translate in context'
+                        }
+                        className={`cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-600/30 hover:text-blue-200 active:bg-blue-600 active:text-white transition select-none border hover:border-blue-500/40 ${badgeStyle}`}
+                      >
+                        {word}
+                      </span>
+                    );
+                  })}
                 </p>
               </div>
             ))}

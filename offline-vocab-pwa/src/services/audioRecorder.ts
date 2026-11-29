@@ -1,25 +1,30 @@
+import { getStoredGroqKey, transcribeWithGroqWhisper } from './translationService';
+
 export type AudioChunkCallback = (pcmData: Float32Array) => void;
 export type AudioLevelCallback = (rmsLevel: number) => void;
 export type LiveSpeechCallback = (text: string, isFinal: boolean) => void;
 
 const TARGET_SAMPLE_RATE = 16000;
 const MIN_SPEECH_DURATION_SECONDS = 1.4;
-const MAX_CHUNK_DURATION_SECONDS = 5.0;
-const OVERLAP_DURATION_SECONDS = 0.35;
-const SILENCE_RMS_THRESHOLD = 0.01;
-const PAUSE_SILENCE_FRAMES = 2; // ~0.5s of silence triggers natural sentence cut
+const MAX_CHUNK_DURATION_SECONDS = 4.5;
+const OVERLAP_DURATION_SECONDS = 0.3;
+const SILENCE_RMS_THRESHOLD = 0.009;
+const PAUSE_SILENCE_FRAMES = 2;
 
 export class ContinuousAudioRecorder {
   private stream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private mediaRecorder: MediaRecorder | null = null;
+  private groqInterval: ReturnType<typeof setInterval> | null = null;
   private recognition: any = null;
   private usingNativeSpeech = false;
 
   private sampleBuffer: number[] = [];
   private silenceFrameCount = 0;
   private hasSpokenInChunk = false;
+  private hasSpokenInMediaChunk = false;
   private isRecordingState = false;
 
   private onChunk: AudioChunkCallback;
@@ -36,23 +41,24 @@ export class ContinuousAudioRecorder {
     this.onLiveSpeech = onLiveSpeech;
   }
 
-  public async start(preferNativeFastSpeech = true): Promise<void> {
+  public async start(): Promise<void> {
     if (this.isRecordingState) return;
 
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
-        sampleRate: TARGET_SAMPLE_RATE,
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true
       }
     });
 
+    this.isRecordingState = true;
+
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.audioContext = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE });
+    this.audioContext = new AudioCtx();
 
     if (this.audioContext.state === 'suspended') {
       await this.audioContext.resume();
@@ -66,8 +72,12 @@ export class ContinuousAudioRecorder {
     const maxChunkSamples = TARGET_SAMPLE_RATE * MAX_CHUNK_DURATION_SECONDS;
     const overlapSamples = TARGET_SAMPLE_RATE * OVERLAP_DURATION_SECONDS;
 
-    // Try starting fast native German SpeechRecognition (instant streaming feedback)
-    if (preferNativeFastSpeech && this.onLiveSpeech) {
+    const groqKey = getStoredGroqKey();
+    const useGroqTurbo = Boolean(groqKey && navigator.onLine !== false);
+
+    if (useGroqTurbo) {
+      this.startGroqMediaRecorder(this.stream, groqKey);
+    } else if (this.onLiveSpeech) {
       this.startNativeSpeechRecognition();
     }
 
@@ -77,17 +87,19 @@ export class ContinuousAudioRecorder {
       const inputChannel = event.inputBuffer.getChannelData(0);
       const instantRms = this.calculateRMS(inputChannel);
 
-      // Update live microphone visualizer level
+      if (instantRms >= SILENCE_RMS_THRESHOLD) {
+        this.hasSpokenInMediaChunk = true;
+      }
+
       if (this.onLevel) {
         this.onLevel(Math.min(1, instantRms * 6));
       }
 
-      // If native SpeechRecognition is actively handling live stream, skip queuing heavy Whisper chunks
-      if (this.usingNativeSpeech) {
+      // If Groq Whisper or native SpeechRecognition is actively handling transcription, skip local WASM queue
+      if (useGroqTurbo || this.usingNativeSpeech) {
         return;
       }
 
-      // Downsample to 16kHz if the hardware forced 44.1kHz or 48kHz
       const processedSamples =
         actualSampleRate === TARGET_SAMPLE_RATE
           ? inputChannel
@@ -104,7 +116,6 @@ export class ContinuousAudioRecorder {
         this.silenceFrameCount++;
       }
 
-      // Flush on natural speech pause (VAD) after at least 1.4s of audio, or at max 5.0s
       const reachedNaturalPause =
         this.hasSpokenInChunk &&
         this.sampleBuffer.length >= minSpeechSamples &&
@@ -116,25 +127,87 @@ export class ContinuousAudioRecorder {
         const chunkArray = new Float32Array(this.sampleBuffer);
         const chunkRms = this.calculateRMS(chunkArray);
 
-        if (this.hasSpokenInChunk && chunkRms >= SILENCE_RMS_THRESHOLD * 0.75) {
+        if (this.hasSpokenInChunk && chunkRms >= SILENCE_RMS_THRESHOLD * 0.7) {
           this.onChunk(chunkArray);
         }
 
-        // If cut at max duration mid-speech, retain a small overlap so words aren't lost
         this.sampleBuffer = reachedMaxDuration
           ? this.sampleBuffer.slice(Math.max(0, this.sampleBuffer.length - overlapSamples))
           : [];
         this.hasSpokenInChunk = false;
         this.silenceFrameCount = 0;
       } else if (!this.hasSpokenInChunk && this.sampleBuffer.length > TARGET_SAMPLE_RATE) {
-        // Trim leading silence so buffer is always fresh when user starts speaking
         this.sampleBuffer = this.sampleBuffer.slice(-Math.round(TARGET_SAMPLE_RATE * 0.3));
       }
     };
 
     this.sourceNode.connect(this.processorNode);
     this.processorNode.connect(this.audioContext.destination);
-    this.isRecordingState = true;
+  }
+
+  /**
+   * High-accuracy Bavarian & Technical German transcription via Groq whisper-large-v3-turbo
+   */
+  private startGroqMediaRecorder(stream: MediaStream, groqKey: string): void {
+    try {
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+        ? 'audio/mp4'
+        : '';
+
+      const startCycle = () => {
+        if (!this.isRecordingState || !this.stream) return;
+        const chunks: BlobPart[] = [];
+        this.hasSpokenInMediaChunk = false;
+
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            chunks.push(e.data);
+          }
+        };
+
+        recorder.onstop = async () => {
+          if (!this.hasSpokenInMediaChunk || chunks.length === 0) return;
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size < 1200) return;
+
+          try {
+            if (this.onLiveSpeech) {
+              this.onLiveSpeech('Transcribing Bavarian / Technical German...', false);
+            }
+            const text = await transcribeWithGroqWhisper(blob, groqKey);
+            if (text && this.onLiveSpeech) {
+              this.onLiveSpeech(text, true);
+            } else if (this.onLiveSpeech) {
+              this.onLiveSpeech('', false);
+            }
+          } catch (err) {
+            console.warn('[Groq Whisper] Falling back:', err);
+            if (this.onLiveSpeech) this.onLiveSpeech('', false);
+          }
+        };
+
+        recorder.start();
+        this.mediaRecorder = recorder;
+      };
+
+      startCycle();
+      this.groqInterval = setInterval(() => {
+        if (!this.isRecordingState) return;
+        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+          this.mediaRecorder.stop();
+        }
+        startCycle();
+      }, 3600);
+    } catch {
+      // If MediaRecorder fails, fall back to native SpeechRecognition
+      this.startNativeSpeechRecognition();
+    }
   }
 
   private startNativeSpeechRecognition(): void {
@@ -172,28 +245,32 @@ export class ContinuousAudioRecorder {
           }
         }
 
-        this.onLiveSpeech(interimTranscript, false);
-      };
-
-      recognition.onerror = (event: any) => {
-        // If offline or unsupported in browser, gracefully fall back to Whisper WASM
-        if (
-          event.error === 'network' ||
-          event.error === 'service-not-allowed' ||
-          event.error === 'not-allowed'
-        ) {
-          this.usingNativeSpeech = false;
+        if (interimTranscript) {
+          this.onLiveSpeech(interimTranscript, false);
         }
       };
 
+      recognition.onerror = (event: any) => {
+        const errType = event?.error;
+        // 'no-speech' and 'aborted' are normal during lecture pauses; keep native speech active so onend restarts it
+        if (errType === 'no-speech' || errType === 'aborted') {
+          return;
+        }
+        // For network, permission, or hardware conflict errors, fall back to local audio chunk processing
+        console.warn('[SpeechRecognition] Falling back to PCM due to:', errType);
+        this.usingNativeSpeech = false;
+      };
+
       recognition.onend = () => {
-        // Auto-restart while recording if still using native speech
         if (this.isRecordingState && this.usingNativeSpeech) {
-          try {
-            recognition.start();
-          } catch {
-            this.usingNativeSpeech = false;
-          }
+          setTimeout(() => {
+            if (!this.isRecordingState || !this.usingNativeSpeech) return;
+            try {
+              recognition.start();
+            } catch {
+              this.usingNativeSpeech = false;
+            }
+          }, 120);
         }
       };
 
@@ -208,6 +285,20 @@ export class ContinuousAudioRecorder {
   public stop(): void {
     this.isRecordingState = false;
 
+    if (this.groqInterval) {
+      clearInterval(this.groqInterval);
+      this.groqInterval = null;
+    }
+
+    if (this.mediaRecorder) {
+      try {
+        if (this.mediaRecorder.state === 'recording') {
+          this.mediaRecorder.stop();
+        }
+      } catch {}
+      this.mediaRecorder = null;
+    }
+
     if (this.recognition) {
       try {
         this.recognition.onend = null;
@@ -216,10 +307,13 @@ export class ContinuousAudioRecorder {
       this.recognition = null;
     }
 
-    // Flush any remaining spoken audio for Whisper mode if at least 0.8s long
-    if (!this.usingNativeSpeech && this.hasSpokenInChunk && this.sampleBuffer.length >= TARGET_SAMPLE_RATE * 0.8) {
+    if (
+      !this.usingNativeSpeech &&
+      this.hasSpokenInChunk &&
+      this.sampleBuffer.length >= TARGET_SAMPLE_RATE * 0.8
+    ) {
       const remainingChunk = new Float32Array(this.sampleBuffer);
-      if (this.calculateRMS(remainingChunk) >= SILENCE_RMS_THRESHOLD * 0.75) {
+      if (this.calculateRMS(remainingChunk) >= SILENCE_RMS_THRESHOLD * 0.7) {
         this.onChunk(remainingChunk);
       }
     }

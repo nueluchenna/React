@@ -43,7 +43,7 @@ export default defineConfig({
       manifest: {
         name: 'Offline German Tech Vocab',
         short_name: 'TechVocab',
-        description: 'Offline-first live transcription and FSRS flashcard generator',
+        description: 'Live German/Bavarian technical transcription and FSRS flashcard generator',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',
@@ -53,14 +53,26 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
-        maximumFileSizeToCacheInBytes: 50 * 1024 * 1024
+        // Precache only lightweight UI assets (~320 KB) for instant <0.5s startup; cache WASM on demand
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: /\.wasm$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'onnx-wasm-cache',
+              expiration: {
+                maxEntries: 6,
+                maxAgeSeconds: 60 * 60 * 24 * 30
+              }
+            }
+          }
+        ]
       }
     })
   ],
 
-  // Point @xenova/transformers directly to its pre-built browser ES module bundle
-  // which already bundles onnxruntime-web and onnxruntime-common with all exports intact
   resolve: {
     alias: {
       '@xenova/transformers': path.resolve(

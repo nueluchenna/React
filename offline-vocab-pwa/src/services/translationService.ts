@@ -1,0 +1,383 @@
+import { ClozePayload } from '../types/worker';
+
+const GROQ_KEY_STORAGE = 'techvocab_groq_api_key';
+const COURSE_TOPIC_STORAGE = 'techvocab_course_topic';
+
+export function getStoredGroqKey(): string {
+  if (typeof window === 'undefined') return '';
+  return localStorage.getItem(GROQ_KEY_STORAGE) || '';
+}
+
+export function setStoredGroqKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  if (key.trim()) {
+    localStorage.setItem(GROQ_KEY_STORAGE, key.trim());
+  } else {
+    localStorage.removeItem(GROQ_KEY_STORAGE);
+  }
+}
+
+export function getStoredCourseTopic(): string {
+  if (typeof window === 'undefined') return 'Regelungstechnik, Maschinenbau, Elektrotechnik, Informatik';
+  return (
+    localStorage.getItem(COURSE_TOPIC_STORAGE) ||
+    'Regelungstechnik, Maschinenbau, Elektrotechnik, Informatik'
+  );
+}
+
+export function setStoredCourseTopic(topic: string): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(COURSE_TOPIC_STORAGE, topic.trim());
+}
+
+/**
+ * Built-in Offline Dictionary for common Bavarian dialect expressions & German technical university terms.
+ * Provides instant 0ms translation + Hochdeutsch normalization even when completely offline.
+ */
+export const BAVARIAN_AND_TECH_LEXICON: Record<
+  string,
+  { translation: string; hochdeutsch?: string; isTech?: boolean; isBavarian?: boolean }
+> = {
+  // Bavarian Dialect & Spoken Southern German
+  ned: { translation: 'not (nicht)', hochdeutsch: 'nicht', isBavarian: true },
+  net: { translation: 'not (nicht)', hochdeutsch: 'nicht', isBavarian: true },
+  fei: { translation: 'really / mind you (emphasis particle)', hochdeutsch: 'übrigens / wirklich', isBavarian: true },
+  ebbs: { translation: 'something (etwas)', hochdeutsch: 'etwas', isBavarian: true },
+  eppes: { translation: 'something (etwas)', hochdeutsch: 'etwas', isBavarian: true },
+  bissl: { translation: 'a little bit (ein bisschen)', hochdeutsch: 'ein bisschen', isBavarian: true },
+  bisserl: { translation: 'a little bit (ein bisschen)', hochdeutsch: 'ein bisschen', isBavarian: true },
+  gsagt: { translation: 'said (gesagt)', hochdeutsch: 'gesagt', isBavarian: true },
+  gmacht: { translation: 'made / done (gemacht)', hochdeutsch: 'gemacht', isBavarian: true },
+  schaug: { translation: 'look (schau)', hochdeutsch: 'schau', isBavarian: true },
+  schaugn: { translation: 'to look (schauen)', hochdeutsch: 'schauen', isBavarian: true },
+  heuer: { translation: 'this year (dieses Jahr)', hochdeutsch: 'dieses Jahr', isBavarian: true },
+  eh: { translation: 'anyway / of course (ohnehin)', hochdeutsch: 'ohnehin / sowieso', isBavarian: true },
+  servus: { translation: 'hello / goodbye', hochdeutsch: 'Hallo / Auf Wiedersehen', isBavarian: true },
+  habediehre: { translation: 'pleased to meet you / wow', hochdeutsch: 'Habe die Ehre', isBavarian: true },
+  passt: { translation: 'all good / fine (passt schon)', hochdeutsch: 'in Ordnung', isBavarian: true },
+  freilich: { translation: 'of course / certainly', hochdeutsch: 'natürlich / selbstverständlich', isBavarian: true },
+   Schmarrn: { translation: 'nonsense / rubbish', hochdeutsch: 'Unsinn', isBavarian: true },
+  schmarrn: { translation: 'nonsense / rubbish', hochdeutsch: 'Unsinn', isBavarian: true },
+  gaudi: { translation: 'fun / enjoyment', hochdeutsch: 'Spaß', isBavarian: true },
+  dahoam: { translation: 'at home (daheim)', hochdeutsch: 'zu Hause / daheim', isBavarian: true },
+  mia: { translation: 'we / us (wir / mir)', hochdeutsch: 'wir / mir', isBavarian: true },
+  enk: { translation: 'you plural (euch)', hochdeutsch: 'euch', isBavarian: true },
+  ois: { translation: 'everything (alles)', hochdeutsch: 'alles', isBavarian: true },
+  koana: { translation: 'nobody (keiner)', hochdeutsch: 'keiner', isBavarian: true },
+
+  // Engineering & University Technical Terms
+  regelungstechnik: { translation: 'control engineering', isTech: true },
+  regelkreis: { translation: 'control loop', isTech: true },
+  rückkopplung: { translation: 'feedback (control loop)', isTech: true },
+  übertragungsfunktion: { translation: 'transfer function', isTech: true },
+  führungsgröße: { translation: 'reference variable / setpoint', isTech: true },
+  stellgröße: { translation: 'manipulated variable / control output', isTech: true },
+  störgröße: { translation: 'disturbance variable', isTech: true },
+  regelgröße: { translation: 'controlled variable', isTech: true },
+  totzeit: { translation: 'dead time / delay time', isTech: true },
+  kennlinie: { translation: 'characteristic curve', isTech: true },
+  wirkungsgrad: { translation: 'efficiency', isTech: true },
+  differentialgleichung: { translation: 'differential equation', isTech: true },
+  eigenwert: { translation: 'eigenvalue', isTech: true },
+  eigenvektor: { translation: 'eigenvector', isTech: true },
+  halbleiter: { translation: 'semiconductor', isTech: true },
+  spannung: { translation: 'voltage / mechanical stress', isTech: true },
+  stromstärke: { translation: 'electric current intensity', isTech: true },
+  widerstand: { translation: 'resistance / resistor', isTech: true },
+  kondensator: { translation: 'capacitor', isTech: true },
+  spule: { translation: 'inductor / coil', isTech: true },
+  verstärker: { translation: 'amplifier', isTech: true },
+  abtastung: { translation: 'sampling', isTech: true },
+  abtastrate: { translation: 'sampling rate', isTech: true },
+  schwingung: { translation: 'oscillation / vibration', isTech: true },
+  dämpfung: { translation: 'damping / attenuation', isTech: true },
+  drehmoment: { translation: 'torque', isTech: true },
+  trägheitsmoment: { translation: 'moment of inertia', isTech: true },
+  festigkeitslehre: { translation: 'strength of materials / mechanics of materials', isTech: true },
+  strömungsmechanik: { translation: 'fluid mechanics', isTech: true },
+  wärmeübertragung: { translation: 'heat transfer', isTech: true },
+  thermodynamik: { translation: 'thermodynamics', isTech: true },
+  grenzfrequenz: { translation: 'cutoff frequency', isTech: true },
+  bandbreite: { translation: 'bandwidth', isTech: true },
+  schnittstelle: { translation: 'interface', isTech: true },
+  speicher: { translation: 'memory / storage', isTech: true },
+  betriebssystem: { translation: 'operating system', isTech: true },
+  datenbank: { translation: 'database', isTech: true }
+};
+
+const TECH_SUFFIXES = [
+  'technik',
+  'verfahren',
+  'gleichung',
+  'funktion',
+  'größe',
+  'system',
+  'spannung',
+  'strömung',
+  'wirkung',
+  'frequenz',
+  'moment',
+  'kreis',
+  'lehre',
+  'mechanik',
+  'dynamik',
+  'schaltung',
+  'leistung',
+  'widerstand',
+  'energie'
+];
+
+export function stripPunctuation(word: string): string {
+  return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
+}
+
+/**
+ * Detects whether a token in the transcript is likely a technical German compound word
+ * or a Bavarian dialect expression so the UI can highlight it automatically.
+ */
+export function classifyGermanToken(rawToken: string): 'bavarian' | 'tech' | 'normal' {
+  const clean = stripPunctuation(rawToken).toLowerCase();
+  if (!clean) return 'normal';
+
+  const entry = BAVARIAN_AND_TECH_LEXICON[clean];
+  if (entry?.isBavarian) return 'bavarian';
+  if (entry?.isTech) return 'tech';
+
+  if (clean.length >= 13 && /^[a-zäöüß]+$/i.test(clean)) {
+    return 'tech';
+  }
+  for (const suffix of TECH_SUFFIXES) {
+    if (clean.length > suffix.length + 2 && clean.endsWith(suffix)) {
+      return 'tech';
+    }
+  }
+  return 'normal';
+}
+
+export function buildClozeSentence(sentence: string, targetWord: string): string {
+  const escaped = targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const boundaryRegex = new RegExp(`(?<=^|[^\\p{L}\\p{N}])(${escaped})(?=$|[^\\p{L}\\p{N}])`, 'giu');
+  if (boundaryRegex.test(sentence)) return sentence.replace(boundaryRegex, '[_____]');
+  return sentence.replace(new RegExp(escaped, 'gi'), '[_____]');
+}
+
+const translationCache = new Map<string, string>();
+
+async function fastGoogleTranslate(text: string): Promise<string> {
+  const clean = text.trim();
+  if (!clean) return '';
+
+  const cacheKey = `gt:${clean.toLowerCase()}`;
+  const cached = translationCache.get(cacheKey);
+  if (cached) return cached;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=en&dt=t&q=${encodeURIComponent(
+      clean
+    )}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (Array.isArray(data?.[0])) {
+      const translated = data[0]
+        .map((part: any) => part?.[0] || '')
+        .join('')
+        .trim();
+      if (translated) {
+        translationCache.set(cacheKey, translated);
+        return translated;
+      }
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error('Fast translation endpoint unavailable');
+}
+
+async function fastMyMemoryTranslate(text: string): Promise<string> {
+  const clean = text.trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+      clean
+    )}&langpair=de|en`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const translated = data?.responseData?.translatedText?.trim();
+    if (translated) return translated;
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error('Secondary translation endpoint unavailable');
+}
+
+/**
+ * If the user configured a free Groq API key, uses Llama-3.3-70B for context-aware
+ * Bavarian + Technical German vocabulary breakdown in ~180ms.
+ */
+async function groqContextualTranslate(
+  cleanWord: string,
+  sentence: string,
+  groqKey: string
+): Promise<{ translatedWord: string; translatedSentence: string; backAnswer: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are a German/Bavarian technical university vocabulary assistant. Given a German (or Bavarian-accented) sentence and a target word, return JSON with keys: "translatedWord" (concise English meaning in this context), "hochdeutsch" (standard German base form + article der/die/das if noun, or Bavarian->Hochdeutsch mapping if dialect), and "translatedSentence" (natural English translation of the sentence).'
+          },
+          {
+            role: 'user',
+            content: `Target word: "${cleanWord}"\nSentence: "${sentence}"`
+          }
+        ]
+      })
+    });
+
+    if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
+    const data = await res.json();
+    const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
+    const translatedWord = (parsed.translatedWord || '').trim();
+    const hochdeutsch = (parsed.hochdeutsch || cleanWord).trim();
+    const translatedSentence = (parsed.translatedSentence || '').trim();
+
+    if (translatedWord && translatedSentence) {
+      const backAnswer =
+        hochdeutsch && hochdeutsch.toLowerCase() !== cleanWord.toLowerCase()
+          ? `${cleanWord} (${hochdeutsch}) - ${translatedWord}`
+          : `${cleanWord} - ${translatedWord}`;
+      return { translatedWord, translatedSentence, backAnswer };
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error('Groq contextual translation failed');
+}
+
+/**
+ * Transcribes an audio blob using Groq's free whisper-large-v3-turbo endpoint
+ * conditioned on Bavarian accent & university technical terminology.
+ */
+export async function transcribeWithGroqWhisper(
+  audioBlob: Blob,
+  groqKey: string
+): Promise<string> {
+  const topic = getStoredCourseTopic();
+  const formData = new FormData();
+  formData.append('file', audioBlob, 'chunk.webm');
+  formData.append('model', 'whisper-large-v3-turbo');
+  formData.append('language', 'de');
+  formData.append(
+    'prompt',
+    `Vorlesung an einer Technischen Universität in Bayern (Hochdeutsch mit bayerischem Akzent). Fachbegriffe: ${topic}.`
+  );
+
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${groqKey}`
+    },
+    body: formData
+  });
+
+  if (!res.ok) {
+    throw new Error(`Groq Whisper HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  return (data?.text || '').trim();
+}
+
+export async function translateSingleText(text: string): Promise<string> {
+  const clean = text.trim();
+  if (!clean) return '';
+
+  const lexiconMatch = BAVARIAN_AND_TECH_LEXICON[clean.toLowerCase()];
+  if (lexiconMatch) {
+    return lexiconMatch.translation;
+  }
+
+  try {
+    return await fastGoogleTranslate(clean);
+  } catch {
+    try {
+      return await fastMyMemoryTranslate(clean);
+    } catch {
+      return `${clean} (offline)`;
+    }
+  }
+}
+
+/**
+ * Generates a Cloze flashcard payload directly without blocking on any WebAssembly worker.
+ */
+export async function generateClozeCardFast(
+  word: string,
+  sentence: string
+): Promise<ClozePayload> {
+  const cleanWord = stripPunctuation(word);
+  if (!cleanWord) {
+    throw new Error('Selected token is not a valid German word.');
+  }
+
+  const requestId = `cloze-${Date.now()}`;
+  const frontCloze = buildClozeSentence(sentence, cleanWord);
+  const lexiconEntry = BAVARIAN_AND_TECH_LEXICON[cleanWord.toLowerCase()];
+  const groqKey = getStoredGroqKey();
+
+  // 1. If user added a free Groq key, use Llama-3.3-70B for deep Bavarian/Tech context
+  if (groqKey && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+    try {
+      const groqRes = await groqContextualTranslate(cleanWord, sentence, groqKey);
+      return {
+        requestId,
+        targetWord: cleanWord,
+        translatedWord: groqRes.translatedWord,
+        originalSentence: sentence,
+        translatedSentence: groqRes.translatedSentence,
+        frontCloze,
+        backAnswer: groqRes.backAnswer
+      };
+    } catch {
+      // Fall back to standard fast translation below
+    }
+  }
+
+  // 2. Fast parallel neural translation + built-in Bavarian/Tech lexicon
+  const [translatedWordRaw, translatedSentence] = await Promise.all([
+    lexiconEntry ? Promise.resolve(lexiconEntry.translation) : translateSingleText(cleanWord),
+    translateSingleText(sentence)
+  ]);
+
+  const translatedWord = stripPunctuation(translatedWordRaw) || translatedWordRaw;
+  const backAnswer = lexiconEntry?.hochdeutsch
+    ? `${cleanWord} [Hochdeutsch: ${lexiconEntry.hochdeutsch}] - ${translatedWord}`
+    : `${cleanWord} - ${translatedWord}`;
+
+  return {
+    requestId,
+    targetWord: cleanWord,
+    translatedWord,
+    originalSentence: sentence,
+    translatedSentence,
+    frontCloze,
+    backAnswer
+  };
+}
