@@ -13,6 +13,8 @@ import {
   Loader2,
   Eye,
   EyeOff,
+  ChevronDown,
+  Sparkles,
 } from 'lucide-react';
 import {
   db,
@@ -84,6 +86,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [testingKey, setTestingKey] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+  const [showAdvancedAI, setShowAdvancedAI] = useState(false);
   const [keyTestResult, setKeyTestResult] = useState<{
     ok: boolean;
     message: string;
@@ -401,316 +404,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Settings
         </h1>
         <p className="text-sm text-[#526077]">
-          Manage AI receipt scanning, budgets, privacy, and local backups.
+          Manage your currency, monthly budget, savings goals, and local backups.
         </p>
       </div>
 
-      {/* 1. AI Receipt Extraction Provider */}
-      <form
-        onSubmit={handleSaveAISettings}
-        className="bg-[#F4F6F9] rounded-3xl p-6 space-y-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display font-bold text-[#0B1221] text-base">
-              AI receipt extraction
-            </h2>
-            <p className="text-xs text-[#526077] mt-0.5">
-              Changes save automatically as you type or switch models
-            </p>
-          </div>
-          <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-white text-[#2563EB]">
-            {detectedKeyType}
-          </span>
-        </div>
-
-        {/* Segmented Pill Provider Switch */}
-        <div className="inline-flex flex-wrap rounded-2xl bg-[#E1E8F0] p-1 text-xs font-semibold gap-1">
-          <button
-            type="button"
-            onClick={() => handleSelectProvider('openrouter')}
-            className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
-              provider === 'openrouter'
-                ? 'bg-white text-[#0B1221] shadow-2xs'
-                : 'text-[#526077] hover:text-[#0B1221]'
-            }`}
-          >
-            OpenRouter (Free Vision)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectProvider('groq')}
-            className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
-              provider === 'groq'
-                ? 'bg-white text-[#0B1221] shadow-2xs'
-                : 'text-[#526077] hover:text-[#0B1221]'
-            }`}
-          >
-            Groq (OCR → LLM)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectProvider('gemini')}
-            className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
-              provider === 'gemini'
-                ? 'bg-white text-[#0B1221] shadow-2xs'
-                : 'text-[#526077] hover:text-[#0B1221]'
-            }`}
-          >
-            Google Gemini
-          </button>
-        </div>
-
-        {provider === 'openrouter' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#526077] mb-1.5">
-                Personal OpenRouter key (optional — leave blank to use built-in AI)
-              </label>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={openRouterApiKey}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.trim().startsWith('gsk_')) {
-                      setGroqApiKey(val);
-                      setProvider('groq');
-                      void setSetting('groqApiKey', val.trim());
-                      void setSetting('aiProvider', 'groq');
-                    } else {
-                      setOpenRouterApiKey(val);
-                      void setSetting('openRouterApiKey', val.trim());
-                      void setSetting('aiProvider', 'openrouter');
-                    }
-                    setKeyTestResult(null);
-                  }}
-                  placeholder="Optional: sk-or-v1-... (uses built-in key if empty)"
-                  className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((v) => !v)}
-                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
-                >
-                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-medium text-[#526077]">
-                  Model
-                </label>
-                <button
-                  type="button"
-                  disabled={loadingOpenRouterModels}
-                  onClick={handleRefreshOpenRouterModels}
-                  className="text-[11px] font-semibold text-[#2563EB] underline underline-offset-2 disabled:opacity-40 cursor-pointer"
-                >
-                  {loadingOpenRouterModels ? 'Loading...' : 'Refresh list'}
-                </button>
-              </div>
-              <select
-                value={openRouterModel}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setOpenRouterModel(next);
-                  setKeyTestResult(null);
-                  void setSetting('openRouterModel', next);
-                  void setSetting('aiProvider', 'openrouter');
-                  onShowToast(`Active OpenRouter model set to ${next}`);
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-              >
-                {Array.from(new Set([...liveOpenRouterModels, openRouterModel].filter(Boolean))).map((m) => (
-                  <option key={m} value={m}>
-                    {m === 'openrouter/free' ? 'openrouter/free (Auto Vision)' : m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        ) : provider === 'groq' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#526077] mb-1.5">
-                Groq API key (auto-saved locally)
-              </label>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={groqApiKey}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.trim().startsWith('sk-or-')) {
-                      setOpenRouterApiKey(val);
-                      setProvider('openrouter');
-                      void setSetting('openRouterApiKey', val.trim());
-                      void setSetting('aiProvider', 'openrouter');
-                    } else {
-                      setGroqApiKey(val);
-                      void setSetting('groqApiKey', val.trim());
-                      void setSetting('aiProvider', 'groq');
-                    }
-                    setKeyTestResult(null);
-                  }}
-                  placeholder="gsk_..."
-                  className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((v) => !v)}
-                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
-                >
-                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-medium text-[#526077]">
-                  Model
-                </label>
-                <button
-                  type="button"
-                  disabled={loadingGroqModels || !groqApiKey.trim()}
-                  onClick={handleRefreshGroqModels}
-                  className="text-[11px] font-semibold text-[#2563EB] underline underline-offset-2 disabled:opacity-40 cursor-pointer"
-                >
-                  {loadingGroqModels ? 'Loading...' : 'Load live models'}
-                </button>
-              </div>
-              <select
-                value={groqModel}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setGroqModel(next);
-                  setKeyTestResult(null);
-                  void setSetting('groqModel', next);
-                  void setSetting('aiProvider', 'groq');
-                  onShowToast(`Active Groq model set to ${next}`);
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-              >
-                {Array.from(new Set([...liveGroqModels, groqModel].filter(Boolean))).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#526077] mb-1.5">
-                Gemini API key (AIza... or AQ...)
-              </label>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.trim().startsWith('gsk_')) {
-                      setGroqApiKey(val);
-                      setProvider('groq');
-                      void setSetting('groqApiKey', val.trim());
-                      void setSetting('aiProvider', 'groq');
-                    } else if (val.trim().startsWith('sk-or-')) {
-                      setOpenRouterApiKey(val);
-                      setProvider('openrouter');
-                      void setSetting('openRouterApiKey', val.trim());
-                      void setSetting('aiProvider', 'openrouter');
-                    } else {
-                      setApiKey(val);
-                      void setSetting('geminiApiKey', val.trim());
-                      void setSetting('aiProvider', 'gemini');
-                    }
-                    setKeyTestResult(null);
-                  }}
-                  placeholder="AIzaSy... or AQ.Ab8..."
-                  className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((v) => !v)}
-                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
-                >
-                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#526077] mb-1.5">
-                Model
-              </label>
-              <select
-                value={model}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setModel(next);
-                  void setSetting('geminiModel', next);
-                  void setSetting('aiProvider', 'gemini');
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
-              >
-                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-              </select>
-            </div>
-          </div>
-        )}
-
-        {keyTestResult && (
-          <div
-            className={`p-3.5 rounded-2xl text-xs flex items-start gap-2 ${
-              keyTestResult.ok
-                ? 'bg-white text-[#0D9488]'
-                : 'bg-[#FEE2E2] text-[#BE123C]'
-            }`}
-          >
-            {keyTestResult.ok ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            )}
-            <span className="break-words font-medium">{keyTestResult.message}</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            disabled={testingKey || (provider !== 'openrouter' && !activeKeyValue.trim())}
-            onClick={handleTestApiKey}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#E9EEF5] disabled:opacity-40 text-[#0B1221] font-semibold text-xs transition cursor-pointer"
-          >
-            {testingKey ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            )}
-            <span>{testingKey ? 'Testing...' : 'Test AI connection'}</span>
-          </button>
-
-          <button
-            type="submit"
-            className="px-5 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs transition cursor-pointer"
-          >
-            Save AI settings
-          </button>
-        </div>
-      </form>
-
-      {/* 2. Currency, Budget & Savings Goal */}
+      {/* 1. Currency, Budget & Savings Goal (Primary User Settings First) */}
       <form
         onSubmit={handleSavePreferences}
         className="bg-[#F4F6F9] rounded-3xl p-6 space-y-5"
@@ -777,6 +475,342 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Update targets
           </button>
         </div>
+      </form>
+
+      {/* 2. Built-in AI Receipt Scanner Status (Collapsed Developer Controls) */}
+      <form
+        onSubmit={handleSaveAISettings}
+        className="bg-[#F4F6F9] rounded-3xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-white border border-[#E2E8F0] text-[#2563EB] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-display font-bold text-[#0B1221] text-base">
+                  Manni AI receipt scanner
+                </h2>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-[#0D9488]">
+                  Active
+                </span>
+              </div>
+              <p className="text-xs text-[#526077] mt-0.5">
+                Built-in AI vision is enabled automatically—no API key or account setup required.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvancedAI((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#526077] hover:text-[#0B1221] transition cursor-pointer"
+          >
+            <span>{showAdvancedAI ? 'Hide advanced' : 'Advanced AI options'}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${showAdvancedAI ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+
+        {showAdvancedAI && (
+          <div className="pt-3 border-t border-[#E2E8F0] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#526077]">
+                Override built-in AI model or use a custom provider key
+              </span>
+              <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-white text-[#2563EB]">
+                {detectedKeyType}
+              </span>
+            </div>
+
+            {/* Segmented Pill Provider Switch */}
+            <div className="inline-flex flex-wrap rounded-2xl bg-[#E1E8F0] p-1 text-xs font-semibold gap-1">
+              <button
+                type="button"
+                onClick={() => handleSelectProvider('openrouter')}
+                className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
+                  provider === 'openrouter'
+                    ? 'bg-white text-[#0B1221] shadow-2xs'
+                    : 'text-[#526077] hover:text-[#0B1221]'
+                }`}
+              >
+                Built-in / OpenRouter
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectProvider('groq')}
+                className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
+                  provider === 'groq'
+                    ? 'bg-white text-[#0B1221] shadow-2xs'
+                    : 'text-[#526077] hover:text-[#0B1221]'
+                }`}
+              >
+                Groq (OCR → LLM)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectProvider('gemini')}
+                className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
+                  provider === 'gemini'
+                    ? 'bg-white text-[#0B1221] shadow-2xs'
+                    : 'text-[#526077] hover:text-[#0B1221]'
+                }`}
+              >
+                Google Gemini
+              </button>
+            </div>
+
+            {provider === 'openrouter' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#526077] mb-1.5">
+                    Custom key override (leave blank to use Manni&apos;s built-in AI)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={openRouterApiKey}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.trim().startsWith('gsk_')) {
+                          setGroqApiKey(val);
+                          setProvider('groq');
+                          void setSetting('groqApiKey', val.trim());
+                          void setSetting('aiProvider', 'groq');
+                        } else {
+                          setOpenRouterApiKey(val);
+                          void setSetting('openRouterApiKey', val.trim());
+                          void setSetting('aiProvider', 'openrouter');
+                        }
+                        setKeyTestResult(null);
+                      }}
+                      placeholder="Using built-in Manni AI key by default"
+                      className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-medium text-[#526077]">
+                      Vision model
+                    </label>
+                    <button
+                      type="button"
+                      disabled={loadingOpenRouterModels}
+                      onClick={handleRefreshOpenRouterModels}
+                      className="text-[11px] font-semibold text-[#2563EB] underline underline-offset-2 disabled:opacity-40 cursor-pointer"
+                    >
+                      {loadingOpenRouterModels ? 'Loading...' : 'Refresh list'}
+                    </button>
+                  </div>
+                  <select
+                    value={openRouterModel}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setOpenRouterModel(next);
+                      setKeyTestResult(null);
+                      void setSetting('openRouterModel', next);
+                      void setSetting('aiProvider', 'openrouter');
+                      onShowToast(`Active vision model set to ${next}`);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                  >
+                    {Array.from(new Set([...liveOpenRouterModels, openRouterModel].filter(Boolean))).map((m) => (
+                      <option key={m} value={m}>
+                        {m === 'openrouter/free' ? 'openrouter/free (Auto Vision)' : m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : provider === 'groq' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#526077] mb-1.5">
+                    Groq API key (auto-saved locally)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={groqApiKey}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.trim().startsWith('sk-or-')) {
+                          setOpenRouterApiKey(val);
+                          setProvider('openrouter');
+                          void setSetting('openRouterApiKey', val.trim());
+                          void setSetting('aiProvider', 'openrouter');
+                        } else {
+                          setGroqApiKey(val);
+                          void setSetting('groqApiKey', val.trim());
+                          void setSetting('aiProvider', 'groq');
+                        }
+                        setKeyTestResult(null);
+                      }}
+                      placeholder="gsk_..."
+                      className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-medium text-[#526077]">
+                      Model
+                    </label>
+                    <button
+                      type="button"
+                      disabled={loadingGroqModels || !groqApiKey.trim()}
+                      onClick={handleRefreshGroqModels}
+                      className="text-[11px] font-semibold text-[#2563EB] underline underline-offset-2 disabled:opacity-40 cursor-pointer"
+                    >
+                      {loadingGroqModels ? 'Loading...' : 'Load live models'}
+                    </button>
+                  </div>
+                  <select
+                    value={groqModel}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setGroqModel(next);
+                      setKeyTestResult(null);
+                      void setSetting('groqModel', next);
+                      void setSetting('aiProvider', 'groq');
+                      onShowToast(`Active Groq model set to ${next}`);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                  >
+                    {Array.from(new Set([...liveGroqModels, groqModel].filter(Boolean))).map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#526077] mb-1.5">
+                    Gemini API key (AIza... or AQ...)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={apiKey}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.trim().startsWith('gsk_')) {
+                          setGroqApiKey(val);
+                          setProvider('groq');
+                          void setSetting('groqApiKey', val.trim());
+                          void setSetting('aiProvider', 'groq');
+                        } else if (val.trim().startsWith('sk-or-')) {
+                          setOpenRouterApiKey(val);
+                          setProvider('openrouter');
+                          void setSetting('openRouterApiKey', val.trim());
+                          void setSetting('aiProvider', 'openrouter');
+                        } else {
+                          setApiKey(val);
+                          void setSetting('geminiApiKey', val.trim());
+                          void setSetting('aiProvider', 'gemini');
+                        }
+                        setKeyTestResult(null);
+                      }}
+                      placeholder="AIzaSy... or AQ.Ab8..."
+                      className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7C8BA1] hover:text-[#0B1221] cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#526077] mb-1.5">
+                    Model
+                  </label>
+                  <select
+                    value={model}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setModel(next);
+                      void setSetting('geminiModel', next);
+                      void setSetting('aiProvider', 'gemini');
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
+                  >
+                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                    <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {keyTestResult && (
+              <div
+                className={`p-3.5 rounded-2xl text-xs flex items-start gap-2 ${
+                  keyTestResult.ok
+                    ? 'bg-white text-[#0D9488]'
+                    : 'bg-[#FEE2E2] text-[#BE123C]'
+                }`}
+              >
+                {keyTestResult.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <span className="break-words font-medium">{keyTestResult.message}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={testingKey || (provider !== 'openrouter' && !activeKeyValue.trim())}
+                onClick={handleTestApiKey}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#E9EEF5] disabled:opacity-40 text-[#0B1221] font-semibold text-xs transition cursor-pointer"
+              >
+                {testingKey ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>{testingKey ? 'Testing...' : 'Test AI connection'}</span>
+              </button>
+
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs transition cursor-pointer"
+              >
+                Save AI settings
+              </button>
+            </div>
+          </div>
+        )}
       </form>
 
       {/* 3. Data Safety, Persistence & Exports */}
