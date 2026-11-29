@@ -20,6 +20,7 @@ export interface VocabFlashcard extends FSRSCard {
 export interface SentenceBlock {
   sentenceId: string;
   rawText: string;
+  translatedText?: string;
   words: string[];
 }
 

@@ -6,7 +6,7 @@ export type LiveSpeechCallback = (text: string, isFinal: boolean) => void;
 
 const TARGET_SAMPLE_RATE = 16000;
 const MIN_SPEECH_DURATION_SECONDS = 1.4;
-const MAX_CHUNK_DURATION_SECONDS = 4.5;
+const MAX_CHUNK_DURATION_SECONDS = 4.2;
 const OVERLAP_DURATION_SECONDS = 0.3;
 const SILENCE_RMS_THRESHOLD = 0.009;
 const PAUSE_SILENCE_FRAMES = 2;
@@ -17,7 +17,9 @@ export class ContinuousAudioRecorder {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private mediaRecorder: MediaRecorder | null = null;
-  private groqInterval: ReturnType<typeof setInterval> | null = null;
+  private startNextMediaCycle: (() => void) | null = null;
+  private mediaCycleStartTime = 0;
+  private mediaSilenceFrames = 0;
   private recognition: any = null;
   private usingNativeSpeech = false;
 
@@ -77,8 +79,10 @@ export class ContinuousAudioRecorder {
 
     if (useGroqTurbo) {
       this.startGroqMediaRecorder(this.stream, groqKey);
+      // Also run interim-only native SpeechRecognition for <100ms live word preview while speaking
+      this.startNativeSpeechRecognition(true);
     } else if (this.onLiveSpeech) {
-      this.startNativeSpeechRecognition();
+      this.startNativeSpeechRecognition(false);
     }
 
     this.processorNode.onaudioprocess = (event: AudioProcessingEvent) => {
@@ -87,16 +91,35 @@ export class ContinuousAudioRecorder {
       const inputChannel = event.inputBuffer.getChannelData(0);
       const instantRms = this.calculateRMS(inputChannel);
 
-      if (instantRms >= SILENCE_RMS_THRESHOLD) {
-        this.hasSpokenInMediaChunk = true;
-      }
-
       if (this.onLevel) {
         this.onLevel(Math.min(1, instantRms * 6));
       }
 
-      // If Groq Whisper or native SpeechRecognition is actively handling transcription, skip local WASM queue
-      if (useGroqTurbo || this.usingNativeSpeech) {
+      // Smart VAD cutting for Groq Whisper-Large-v3-Turbo
+      if (useGroqTurbo && this.mediaRecorder && this.startNextMediaCycle) {
+        if (instantRms >= SILENCE_RMS_THRESHOLD) {
+          this.hasSpokenInMediaChunk = true;
+          this.mediaSilenceFrames = 0;
+        } else if (this.hasSpokenInMediaChunk) {
+          this.mediaSilenceFrames++;
+        }
+
+        const elapsedMs = Date.now() - this.mediaCycleStartTime;
+        const naturalPauseCut =
+          this.hasSpokenInMediaChunk && elapsedMs >= 1300 && this.mediaSilenceFrames >= 2;
+        const maxDurationCut = this.hasSpokenInMediaChunk && elapsedMs >= 3800;
+        const idleResetCut = !this.hasSpokenInMediaChunk && elapsedMs >= 5000;
+
+        if (naturalPauseCut || maxDurationCut || idleResetCut) {
+          if (this.mediaRecorder.state === 'recording') {
+            this.mediaRecorder.stop();
+          }
+          this.startNextMediaCycle();
+        }
+        return;
+      }
+
+      if (this.usingNativeSpeech) {
         return;
       }
 
@@ -146,7 +169,7 @@ export class ContinuousAudioRecorder {
   }
 
   /**
-   * High-accuracy Bavarian & Technical German transcription via Groq whisper-large-v3-turbo
+   * VAD-Driven High-Accuracy Bavarian & Technical German transcription via Groq whisper-large-v3-turbo
    */
   private startGroqMediaRecorder(stream: MediaStream, groqKey: string): void {
     try {
@@ -160,6 +183,9 @@ export class ContinuousAudioRecorder {
         if (!this.isRecordingState || !this.stream) return;
         const chunks: BlobPart[] = [];
         this.hasSpokenInMediaChunk = false;
+        this.mediaSilenceFrames = 0;
+        this.mediaCycleStartTime = Date.now();
+        let cycleHadSpeech = false;
 
         const recorder = mimeType
           ? new MediaRecorder(stream, { mimeType })
@@ -169,26 +195,23 @@ export class ContinuousAudioRecorder {
           if (e.data && e.data.size > 0) {
             chunks.push(e.data);
           }
+          if (this.hasSpokenInMediaChunk) {
+            cycleHadSpeech = true;
+          }
         };
 
         recorder.onstop = async () => {
-          if (!this.hasSpokenInMediaChunk || chunks.length === 0) return;
+          if (!cycleHadSpeech || chunks.length === 0) return;
           const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-          if (blob.size < 1200) return;
+          if (blob.size < 1000) return;
 
           try {
-            if (this.onLiveSpeech) {
-              this.onLiveSpeech('Transcribing Bavarian / Technical German...', false);
-            }
             const text = await transcribeWithGroqWhisper(blob, groqKey);
             if (text && this.onLiveSpeech) {
               this.onLiveSpeech(text, true);
-            } else if (this.onLiveSpeech) {
-              this.onLiveSpeech('', false);
             }
           } catch (err) {
-            console.warn('[Groq Whisper] Falling back:', err);
-            if (this.onLiveSpeech) this.onLiveSpeech('', false);
+            console.warn('[Groq Whisper-Large-v3] Error:', err);
           }
         };
 
@@ -196,25 +219,18 @@ export class ContinuousAudioRecorder {
         this.mediaRecorder = recorder;
       };
 
+      this.startNextMediaCycle = startCycle;
       startCycle();
-      this.groqInterval = setInterval(() => {
-        if (!this.isRecordingState) return;
-        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
-          this.mediaRecorder.stop();
-        }
-        startCycle();
-      }, 3600);
     } catch {
-      // If MediaRecorder fails, fall back to native SpeechRecognition
-      this.startNativeSpeechRecognition();
+      this.startNativeSpeechRecognition(false);
     }
   }
 
-  private startNativeSpeechRecognition(): void {
+  private startNativeSpeechRecognition(interimPreviewOnly = false): void {
     const SpeechRec =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      this.usingNativeSpeech = false;
+      if (!interimPreviewOnly) this.usingNativeSpeech = false;
       return;
     }
 
@@ -226,7 +242,9 @@ export class ContinuousAudioRecorder {
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
-        this.usingNativeSpeech = true;
+        if (!interimPreviewOnly) {
+          this.usingNativeSpeech = true;
+        }
       };
 
       recognition.onresult = (event: any) => {
@@ -239,7 +257,9 @@ export class ContinuousAudioRecorder {
           if (!transcript) continue;
 
           if (result.isFinal) {
-            this.onLiveSpeech(transcript, true);
+            if (!interimPreviewOnly) {
+              this.onLiveSpeech(transcript, true);
+            }
           } else {
             interimTranscript += (interimTranscript ? ' ' : '') + transcript;
           }
@@ -252,23 +272,22 @@ export class ContinuousAudioRecorder {
 
       recognition.onerror = (event: any) => {
         const errType = event?.error;
-        // 'no-speech' and 'aborted' are normal during lecture pauses; keep native speech active so onend restarts it
         if (errType === 'no-speech' || errType === 'aborted') {
           return;
         }
-        // For network, permission, or hardware conflict errors, fall back to local audio chunk processing
-        console.warn('[SpeechRecognition] Falling back to PCM due to:', errType);
-        this.usingNativeSpeech = false;
+        if (!interimPreviewOnly) {
+          this.usingNativeSpeech = false;
+        }
       };
 
       recognition.onend = () => {
-        if (this.isRecordingState && this.usingNativeSpeech) {
+        if (this.isRecordingState && (interimPreviewOnly || this.usingNativeSpeech)) {
           setTimeout(() => {
-            if (!this.isRecordingState || !this.usingNativeSpeech) return;
+            if (!this.isRecordingState) return;
             try {
               recognition.start();
             } catch {
-              this.usingNativeSpeech = false;
+              if (!interimPreviewOnly) this.usingNativeSpeech = false;
             }
           }, 120);
         }
@@ -276,19 +295,19 @@ export class ContinuousAudioRecorder {
 
       recognition.start();
       this.recognition = recognition;
-      this.usingNativeSpeech = true;
+      if (!interimPreviewOnly) {
+        this.usingNativeSpeech = true;
+      }
     } catch {
-      this.usingNativeSpeech = false;
+      if (!interimPreviewOnly) {
+        this.usingNativeSpeech = false;
+      }
     }
   }
 
   public stop(): void {
     this.isRecordingState = false;
-
-    if (this.groqInterval) {
-      clearInterval(this.groqInterval);
-      this.groqInterval = null;
-    }
+    this.startNextMediaCycle = null;
 
     if (this.mediaRecorder) {
       try {

@@ -18,7 +18,9 @@ export function setStoredGroqKey(key: string): void {
 }
 
 export function getStoredCourseTopic(): string {
-  if (typeof window === 'undefined') return 'Regelungstechnik, Maschinenbau, Elektrotechnik, Informatik';
+  if (typeof window === 'undefined') {
+    return 'Regelungstechnik, Maschinenbau, Elektrotechnik, Informatik';
+  }
   return (
     localStorage.getItem(COURSE_TOPIC_STORAGE) ||
     'Regelungstechnik, Maschinenbau, Elektrotechnik, Informatik'
@@ -28,6 +30,29 @@ export function getStoredCourseTopic(): string {
 export function setStoredCourseTopic(topic: string): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(COURSE_TOPIC_STORAGE, topic.trim());
+}
+
+export async function verifyGroqApiKey(
+  key: string
+): Promise<{ valid: boolean; message: string }> {
+  const cleanKey = key.trim();
+  if (!cleanKey) {
+    return { valid: false, message: 'Please paste a Groq API key (starts with gsk_).' };
+  }
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${cleanKey}` }
+    });
+    if (res.ok) {
+      return {
+        valid: true,
+        message: 'Verified! Whisper-Large-v3-Turbo + Llama-3.3-70B ($0 Free Tier) is active.'
+      };
+    }
+    return { valid: false, message: `Invalid API key (HTTP ${res.status}).` };
+  } catch (err: any) {
+    return { valid: false, message: err?.message || 'Network error while verifying key.' };
+  }
 }
 
 /**
@@ -41,7 +66,11 @@ export const BAVARIAN_AND_TECH_LEXICON: Record<
   // Bavarian Dialect & Spoken Southern German
   ned: { translation: 'not (nicht)', hochdeutsch: 'nicht', isBavarian: true },
   net: { translation: 'not (nicht)', hochdeutsch: 'nicht', isBavarian: true },
-  fei: { translation: 'really / mind you (emphasis particle)', hochdeutsch: 'übrigens / wirklich', isBavarian: true },
+  fei: {
+    translation: 'really / mind you (Bavarian emphasis particle)',
+    hochdeutsch: 'übrigens / wirklich',
+    isBavarian: true
+  },
   ebbs: { translation: 'something (etwas)', hochdeutsch: 'etwas', isBavarian: true },
   eppes: { translation: 'something (etwas)', hochdeutsch: 'etwas', isBavarian: true },
   bissl: { translation: 'a little bit (ein bisschen)', hochdeutsch: 'ein bisschen', isBavarian: true },
@@ -56,7 +85,6 @@ export const BAVARIAN_AND_TECH_LEXICON: Record<
   habediehre: { translation: 'pleased to meet you / wow', hochdeutsch: 'Habe die Ehre', isBavarian: true },
   passt: { translation: 'all good / fine (passt schon)', hochdeutsch: 'in Ordnung', isBavarian: true },
   freilich: { translation: 'of course / certainly', hochdeutsch: 'natürlich / selbstverständlich', isBavarian: true },
-   Schmarrn: { translation: 'nonsense / rubbish', hochdeutsch: 'Unsinn', isBavarian: true },
   schmarrn: { translation: 'nonsense / rubbish', hochdeutsch: 'Unsinn', isBavarian: true },
   gaudi: { translation: 'fun / enjoyment', hochdeutsch: 'Spaß', isBavarian: true },
   dahoam: { translation: 'at home (daheim)', hochdeutsch: 'zu Hause / daheim', isBavarian: true },
@@ -64,6 +92,10 @@ export const BAVARIAN_AND_TECH_LEXICON: Record<
   enk: { translation: 'you plural (euch)', hochdeutsch: 'euch', isBavarian: true },
   ois: { translation: 'everything (alles)', hochdeutsch: 'alles', isBavarian: true },
   koana: { translation: 'nobody (keiner)', hochdeutsch: 'keiner', isBavarian: true },
+  san: { translation: 'are (sind)', hochdeutsch: 'sind', isBavarian: true },
+  ham: { translation: 'have (haben)', hochdeutsch: 'haben', isBavarian: true },
+  des: { translation: 'that / the (das)', hochdeutsch: 'das', isBavarian: true },
+  koa: { translation: 'no / none (kein)', hochdeutsch: 'kein', isBavarian: true },
 
   // Engineering & University Technical Terms
   regelungstechnik: { translation: 'control engineering', isTech: true },
@@ -131,10 +163,6 @@ export function stripPunctuation(word: string): string {
   return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
 }
 
-/**
- * Detects whether a token in the transcript is likely a technical German compound word
- * or a Bavarian dialect expression so the UI can highlight it automatically.
- */
 export function classifyGermanToken(rawToken: string): 'bavarian' | 'tech' | 'normal' {
   const clean = stripPunctuation(rawToken).toLowerCase();
   if (!clean) return 'normal';
@@ -215,10 +243,6 @@ async function fastMyMemoryTranslate(text: string): Promise<string> {
   throw new Error('Secondary translation endpoint unavailable');
 }
 
-/**
- * If the user configured a free Groq API key, uses Llama-3.3-70B for context-aware
- * Bavarian + Technical German vocabulary breakdown in ~180ms.
- */
 async function groqContextualTranslate(
   cleanWord: string,
   sentence: string,
@@ -272,6 +296,11 @@ async function groqContextualTranslate(
   throw new Error('Groq contextual translation failed');
 }
 
+const WHISPER_HALLUCINATIONS = [
+  /^(Untertitel|Vielen Dank|Danke|Tschüss|Bis bald|Musik|Applaus|Thank you|Subtitles).*$/i,
+  /^Vorlesung an einer Technischen Universität.*$/i
+];
+
 /**
  * Transcribes an audio blob using Groq's free whisper-large-v3-turbo endpoint
  * conditioned on Bavarian accent & university technical terminology.
@@ -281,13 +310,15 @@ export async function transcribeWithGroqWhisper(
   groqKey: string
 ): Promise<string> {
   const topic = getStoredCourseTopic();
+  const ext = audioBlob.type.includes('mp4') ? 'mp4' : 'webm';
   const formData = new FormData();
-  formData.append('file', audioBlob, 'chunk.webm');
+  formData.append('file', audioBlob, `chunk.${ext}`);
   formData.append('model', 'whisper-large-v3-turbo');
   formData.append('language', 'de');
+  formData.append('temperature', '0');
   formData.append(
     'prompt',
-    `Vorlesung an einer Technischen Universität in Bayern (Hochdeutsch mit bayerischem Akzent). Fachbegriffe: ${topic}.`
+    `Vorlesung in Bayern (Hochdeutsch und Bairisch). Fachbegriffe: ${topic}.`
   );
 
   const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
@@ -302,7 +333,13 @@ export async function transcribeWithGroqWhisper(
     throw new Error(`Groq Whisper HTTP ${res.status}`);
   }
   const data = await res.json();
-  return (data?.text || '').trim();
+  const raw = (data?.text || '').trim();
+  if (!raw) return '';
+
+  for (const pattern of WHISPER_HALLUCINATIONS) {
+    if (pattern.test(raw)) return '';
+  }
+  return raw;
 }
 
 export async function translateSingleText(text: string): Promise<string> {
@@ -320,17 +357,15 @@ export async function translateSingleText(text: string): Promise<string> {
     try {
       return await fastMyMemoryTranslate(clean);
     } catch {
-      return `${clean} (offline)`;
+      return '';
     }
   }
 }
 
-/**
- * Generates a Cloze flashcard payload directly without blocking on any WebAssembly worker.
- */
 export async function generateClozeCardFast(
   word: string,
-  sentence: string
+  sentence: string,
+  existingSentenceTranslation?: string
 ): Promise<ClozePayload> {
   const cleanWord = stripPunctuation(word);
   if (!cleanWord) {
@@ -342,7 +377,6 @@ export async function generateClozeCardFast(
   const lexiconEntry = BAVARIAN_AND_TECH_LEXICON[cleanWord.toLowerCase()];
   const groqKey = getStoredGroqKey();
 
-  // 1. If user added a free Groq key, use Llama-3.3-70B for deep Bavarian/Tech context
   if (groqKey && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
     try {
       const groqRes = await groqContextualTranslate(cleanWord, sentence, groqKey);
@@ -360,13 +394,14 @@ export async function generateClozeCardFast(
     }
   }
 
-  // 2. Fast parallel neural translation + built-in Bavarian/Tech lexicon
   const [translatedWordRaw, translatedSentence] = await Promise.all([
     lexiconEntry ? Promise.resolve(lexiconEntry.translation) : translateSingleText(cleanWord),
-    translateSingleText(sentence)
+    existingSentenceTranslation
+      ? Promise.resolve(existingSentenceTranslation)
+      : translateSingleText(sentence)
   ]);
 
-  const translatedWord = stripPunctuation(translatedWordRaw) || translatedWordRaw;
+  const translatedWord = stripPunctuation(translatedWordRaw) || translatedWordRaw || cleanWord;
   const backAnswer = lexiconEntry?.hochdeutsch
     ? `${cleanWord} [Hochdeutsch: ${lexiconEntry.hochdeutsch}] - ${translatedWord}`
     : `${cleanWord} - ${translatedWord}`;
@@ -376,7 +411,7 @@ export async function generateClozeCardFast(
     targetWord: cleanWord,
     translatedWord,
     originalSentence: sentence,
-    translatedSentence,
+    translatedSentence: translatedSentence || sentence,
     frontCloze,
     backAnswer
   };

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useAIWorker } from './hooks/useAIWorker';
 import { useFSRSDeck } from './hooks/useFSRSDeck';
 import { Header } from './components/layout/Header';
@@ -9,12 +9,28 @@ import { ContextCaptureModal } from './components/transcribe/ContextCaptureModal
 import { DeckDashboard } from './components/review/DeckDashboard';
 import { FlashcardPlayer } from './components/review/FlashcardPlayer';
 import { TranscriptSegment } from './types/flashcard';
+import { translateSingleText } from './services/translationService';
+import {
+  generateRoomCode,
+  broadcastLectureSentence,
+  subscribeToLectureRoom
+} from './services/roomBroadcastService';
 
 export function App() {
   const [activeView, setActiveView] = useState<'transcribe' | 'review'>('transcribe');
   const [isReviewingSession, setIsReviewingSession] = useState(false);
   const [manualSegments, setManualSegments] = useState<TranscriptSegment[]>([]);
   const [interimSpeech, setInterimSpeech] = useState('');
+
+  // Live Lecture Room state (Host 1 stream -> Many Students free)
+  const [roomMode, setRoomMode] = useState<'none' | 'host' | 'student'>('none');
+  const [roomCode, setRoomCode] = useState('');
+  const [isRoomConnected, setIsRoomConnected] = useState(false);
+
+  const roomModeRef = useRef(roomMode);
+  const roomCodeRef = useRef(roomCode);
+  roomModeRef.current = roomMode;
+  roomCodeRef.current = roomCode;
 
   const {
     isModelsReady,
@@ -44,24 +60,107 @@ export function App() {
 
   const combinedSegments = [...transcriptSegments, ...manualSegments];
 
-  const appendSentenceSegment = useCallback((text: string, prefix = 'manual') => {
-    const chunkId = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text])
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((rawText, idx) => ({
+  const updateSentenceTranslation = useCallback(
+    (chunkId: string, sentenceId: string, translatedText: string) => {
+      setManualSegments((prev) =>
+        prev.map((seg) =>
+          seg.chunkId !== chunkId
+            ? seg
+            : {
+                ...seg,
+                sentences: seg.sentences.map((s) =>
+                  s.sentenceId === sentenceId ? { ...s, translatedText } : s
+                )
+              }
+        )
+      );
+    },
+    []
+  );
+
+  const appendSentenceSegment = useCallback(
+    (text: string, prefix = 'manual', preTranslatedText?: string, fromBroadcast = false) => {
+      const chunkId = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const rawSentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text])
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const sentences = rawSentences.map((rawText, idx) => ({
         sentenceId: `${chunkId}-s${idx}`,
         rawText,
+        translatedText: preTranslatedText,
         words: rawText.split(/\s+/).filter(Boolean)
       }));
 
-    if (sentences.length > 0) {
-      setManualSegments((prev) => [
-        ...prev,
-        { chunkId, timestamp: Date.now(), sentences }
-      ]);
+      if (sentences.length > 0) {
+        setManualSegments((prev) => [
+          ...prev,
+          { chunkId, timestamp: Date.now(), sentences }
+        ]);
+
+        // Auto-translate each sentence into English for live dual-language subtitles
+        // and broadcast to classmates if currently hosting a Live Lecture Room
+        sentences.forEach(async (s) => {
+          const eng = preTranslatedText || (await translateSingleText(s.rawText));
+          if (eng && !preTranslatedText) {
+            updateSentenceTranslation(chunkId, s.sentenceId, eng);
+          }
+          if (!fromBroadcast && roomModeRef.current === 'host' && roomCodeRef.current) {
+            broadcastLectureSentence(roomCodeRef.current, s.rawText, eng || '');
+          }
+        });
+      }
+    },
+    [updateSentenceTranslation]
+  );
+
+  // Check URL for ?room=CODE so classmates opening a shared link join automatically
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = params.get('room')?.trim().toUpperCase();
+    if (urlRoom) {
+      setRoomCode(urlRoom);
+      setRoomMode('student');
     }
   }, []);
+
+  // Subscribe when in student room mode
+  useEffect(() => {
+    if (roomMode !== 'student' || !roomCode) {
+      setIsRoomConnected(false);
+      return;
+    }
+
+    const unsubscribe = subscribeToLectureRoom(
+      roomCode,
+      (msg) => {
+        appendSentenceSegment(msg.rawText, 'room', msg.translatedText, true);
+      },
+      (connected) => setIsRoomConnected(connected)
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [roomMode, roomCode, appendSentenceSegment]);
+
+  const handleStartHostingRoom = () => {
+    const newCode = generateRoomCode();
+    setRoomCode(newCode);
+    setRoomMode('host');
+    setIsRoomConnected(true);
+  };
+
+  const handleJoinRoom = (code: string) => {
+    setRoomCode(code.trim().toUpperCase());
+    setRoomMode('student');
+  };
+
+  const handleLeaveRoom = () => {
+    setRoomMode('none');
+    setRoomCode('');
+    setIsRoomConnected(false);
+  };
 
   const handleManualSentenceSubmit = useCallback(
     (text: string) => {
@@ -122,12 +221,20 @@ export function App() {
               onManualSentenceSubmit={handleManualSentenceSubmit}
               onClearTranscript={handleClearAllTranscripts}
               hasTranscript={combinedSegments.length > 0}
+              roomMode={roomMode}
+              roomCode={roomCode}
+              isRoomConnected={isRoomConnected}
+              onStartHostingRoom={handleStartHostingRoom}
+              onJoinRoom={handleJoinRoom}
+              onLeaveRoom={handleLeaveRoom}
             />
 
             <InteractiveTranscript
               segments={combinedSegments}
               interimText={interimSpeech}
-              onWordSelect={(word, sentence) => requestClozeGeneration(word, sentence)}
+              onWordSelect={(word, sentence, existingTranslation) =>
+                requestClozeGeneration(word, sentence, existingTranslation)
+              }
             />
           </>
         ) : isReviewingSession ? (

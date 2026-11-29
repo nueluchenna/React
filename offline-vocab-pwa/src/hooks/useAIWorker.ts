@@ -135,19 +135,22 @@ export function useAIWorker() {
    * Triggered when the user clicks any word <span> in the transcript.
    * Uses fast direct translation + Bavarian/Tech lexicon (~120ms) without waiting on heavy WASM downloads.
    */
-  const requestClozeGeneration = useCallback(async (word: string, sentence: string) => {
-    setWorkerError(null);
-    setIsGeneratingCloze(true);
+  const requestClozeGeneration = useCallback(
+    async (word: string, sentence: string, existingSentenceTranslation?: string) => {
+      setWorkerError(null);
+      setIsGeneratingCloze(true);
 
-    try {
-      const payload = await generateClozeCardFast(word, sentence);
-      setPendingCloze(payload);
-    } catch (err: any) {
-      setWorkerError(err?.message || 'Could not translate selected word.');
-    } finally {
-      setIsGeneratingCloze(false);
-    }
-  }, []);
+      try {
+        const payload = await generateClozeCardFast(word, sentence, existingSentenceTranslation);
+        setPendingCloze(payload);
+      } catch (err: any) {
+        setWorkerError(err?.message || 'Could not translate selected word.');
+      } finally {
+        setIsGeneratingCloze(false);
+      }
+    },
+    []
+  );
 
   const clearPendingCloze = useCallback(() => {
     setPendingCloze(null);
