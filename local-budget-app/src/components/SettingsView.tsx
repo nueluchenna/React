@@ -425,7 +425,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Segmented Pill Provider Switch */}
-        <div className="inline-flex flex-wrap rounded-full bg-[#E1E8F0] p-1 text-xs font-semibold gap-1">
+        <div className="inline-flex flex-wrap rounded-2xl bg-[#E1E8F0] p-1 text-xs font-semibold gap-1">
           <button
             type="button"
             onClick={() => handleSelectProvider('openrouter')}
