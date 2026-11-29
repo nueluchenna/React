@@ -21,6 +21,7 @@ import {
   fetchOpenRouterFreeVisionModels,
   testOpenRouterApiKey,
   parseReceiptWithOpenRouter,
+  resolveOpenRouterEndpoint,
 } from './openRouterReceiptParser';
 
 export {
@@ -311,22 +312,13 @@ export async function extractReceiptSmart(
     return await parseReceiptWithLocalOCR(imageDataUrl, defaultCurrency, options?.onProgress);
   }
 
-  // 1. OpenRouter selected (or user pasted an sk-or- key in another box)
+  // 1. OpenRouter selected: works with user's custom key OR the built-in app key (.env.local / Vercel /api/openrouter)
   const effectiveOpenRouterKey =
     openRouterKey.trim() ||
     (groqApiKey.trim().startsWith('sk-or-') ? groqApiKey.trim() : '') ||
     (geminiApiKey.trim().startsWith('sk-or-') ? geminiApiKey.trim() : '');
 
   if (aiProvider === 'openrouter') {
-    if (effectiveOpenRouterKey.length <= 10) {
-      return await parseReceiptWithLocalOCR(
-        imageDataUrl,
-        defaultCurrency,
-        options?.onProgress,
-        'OpenRouter is selected in Settings, but no OpenRouter API key (sk-or-...) is saved.'
-      );
-    }
-
     try {
       const res = await parseReceiptWithOpenRouter({
         imageDataUrl,
@@ -449,20 +441,17 @@ Return a JSON object with:
 }
 Include exactly 3 savingTips.`;
 
-  if (aiProvider === 'openrouter' && openRouterKey.trim().length > 10) {
+  if (aiProvider === 'openrouter') {
     try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const { url, headers } = resolveOpenRouterEndpoint(openRouterKey.trim());
+      const res = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${openRouterKey.trim()}`,
-          'HTTP-Referer': window.location.origin,
-          'X-Title': 'Manni Expense Tracker',
-        },
+        headers,
         body: JSON.stringify({
           model: openRouterModel || DEFAULT_OPENROUTER_MODEL,
-          temperature: 0.3,
-          messages: [{ role: 'user', content: coachPrompt }],
+          temperature: 0.2,
+          reasoning: { enabled: false },
+          messages: [{ role: 'user', content: `/no_think\n${coachPrompt}` }],
         }),
       });
       if (res.ok) {

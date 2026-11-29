@@ -100,31 +100,27 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
       const groqModel = await getSetting<string>('groqModel', DEFAULT_GROQ_MODEL);
 
       if (provider === 'openrouter') {
-        if (!openRouterKey.trim()) {
-          setAiError('OpenRouter is selected in Settings, but no OpenRouter API key (sk-or-...) is saved yet.');
-        } else {
-          const orParsed = await parseReceiptWithOpenRouter({
-            imageDataUrl: imgUrl,
-            apiKey: openRouterKey.trim(),
-            modelName: openRouterModel,
-            defaultCurrency,
-          });
-          setAiResult({
-            providerLabel: `OpenRouter (${orParsed.modelUsed})`,
-            modeLabel: 'direct_vision',
-            durationMs: orParsed.durationMs,
-            data: {
-              merchant: orParsed.merchant,
-              date: orParsed.date,
-              currency: orParsed.currency,
-              totalAmount: orParsed.totalAmount,
-              taxAmount: orParsed.taxAmount,
-              category: orParsed.category,
-              summaryNote: orParsed.summaryNote,
-              lineItems: orParsed.lineItems,
-            },
-          });
-        }
+        const orParsed = await parseReceiptWithOpenRouter({
+          imageDataUrl: imgUrl,
+          apiKey: openRouterKey.trim(),
+          modelName: openRouterModel,
+          defaultCurrency,
+        });
+        setAiResult({
+          providerLabel: `OpenRouter (${orParsed.modelUsed})`,
+          modeLabel: 'direct_vision',
+          durationMs: orParsed.durationMs,
+          data: {
+            merchant: orParsed.merchant,
+            date: orParsed.date,
+            currency: orParsed.currency,
+            totalAmount: orParsed.totalAmount,
+            taxAmount: orParsed.taxAmount,
+            category: orParsed.category,
+            summaryNote: orParsed.summaryNote,
+            lineItems: orParsed.lineItems,
+          },
+        });
       } else if (provider === 'groq') {
         if (!groqKey.trim()) {
           setAiError('Groq is selected in Settings, but no Groq API key (gsk_...) is saved yet.');
@@ -178,9 +174,7 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
     try {
       const defaultCurrency = await getSetting<string>('defaultCurrency', 'EUR');
       const provider = await getSetting<AIProvider>('aiProvider', 'openrouter');
-      const openRouterKey = await getSetting<string>('openRouterApiKey', '');
-      const canRunDirectVisionInParallel =
-        provider === 'openrouter' && Boolean(openRouterKey.trim());
+      const canRunDirectVisionInParallel = provider === 'openrouter';
 
       if (aiOnly) {
         await runAiStage(imageDataUrl, ocrResult?.rawText, defaultCurrency);

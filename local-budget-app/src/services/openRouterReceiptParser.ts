@@ -1,8 +1,10 @@
 /**
  * Isolated OpenRouter Vision Receipt Parser (src/services/openRouterReceiptParser.ts)
- * Uses OpenRouter's zero-credit-card free tier (`openrouter/free` smart vision router
- * or live `:free` vision models) with fast vision-optimized compression, timeout guards,
- * and automatic fallback if a free endpoint stalls or returns empty content.
+ * Supports:
+ * 1. User's custom OpenRouter API key (if entered in Settings)
+ * 2. Local `.env.local` key (`import.meta.env.VITE_OPENROUTER_API_KEY`) for local dev
+ * 3. Built-in Vercel serverless proxy (`/api/openrouter`) using the server's `OPENROUTER_API_KEY`
+ *    so users can scan receipts out-of-the-box without needing their own API key!
  */
 import {
   SPENDEE_CATEGORIES,
@@ -33,6 +35,52 @@ export interface OpenRouterParsedReceipt {
   modelUsed: string;
   durationMs: number;
   rawJson: string;
+}
+
+/**
+ * Resolves the OpenRouter endpoint and headers:
+ * - If the user entered a key in Settings (or set `VITE_OPENROUTER_API_KEY` in `.env.local`),
+ *   calls `https://openrouter.ai/api/v1/chat/completions` directly.
+ * - Otherwise, calls `/api/openrouter` (our built-in Vercel serverless proxy) which uses
+ *   the app owner's `OPENROUTER_API_KEY` environment variable automatically!
+ */
+export function resolveOpenRouterEndpoint(customApiKey?: string): {
+  url: string;
+  headers: Record<string, string>;
+  usingBuiltInServerKey: boolean;
+} {
+  const envKey = (
+    (import.meta.env?.VITE_OPENROUTER_API_KEY as string | undefined) || ''
+  ).trim();
+  const directKey = (customApiKey || '').trim() || envKey;
+
+  if (directKey.length > 10) {
+    return {
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${directKey}`,
+        'HTTP-Referer': window.location.origin,
+        'X-Title': 'Manni Expense Tracker',
+      },
+      usingBuiltInServerKey: !(customApiKey || '').trim(),
+    };
+  }
+
+  return {
+    url: '/api/openrouter',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    usingBuiltInServerKey: true,
+  };
+}
+
+export function hasLocalEnvOpenRouterKey(): boolean {
+  const envKey = (
+    (import.meta.env?.VITE_OPENROUTER_API_KEY as string | undefined) || ''
+  ).trim();
+  return envKey.length > 10;
 }
 
 function todayISO(): string {
@@ -77,7 +125,6 @@ function extractOrRepairJsonObject(raw: string): string | null {
     }
   }
 
-  // Attempt truncation repair if JSON started with {"merchant": ... "lineItems": [ ...
   const partial = stripped.slice(firstBrace);
   if (!partial.includes('"merchant"') && !partial.includes('"totalAmount"')) {
     return null;
@@ -145,17 +192,12 @@ export async function fetchOpenRouterFreeVisionModels(): Promise<string[]> {
 }
 
 /**
- * Live OpenRouter API Key verification helper for Settings
+ * Live OpenRouter API Key verification helper for Settings (tests either custom key or built-in key)
  */
 export async function testOpenRouterApiKey(
-  apiKey: string,
+  apiKey?: string,
   modelName = DEFAULT_OPENROUTER_MODEL
 ): Promise<{ ok: boolean; provider: string; message: string; availableModels?: string[] }> {
-  const trimmed = apiKey.trim();
-  if (!trimmed) {
-    return { ok: false, provider: 'OpenRouter', message: 'OpenRouter API key is empty.' };
-  }
-
   let availableModels: string[] = [...BUILTIN_FREE_OPENROUTER_VISION_MODELS];
   try {
     availableModels = await fetchOpenRouterFreeVisionModels();
@@ -163,20 +205,16 @@ export async function testOpenRouterApiKey(
     // keep builtin defaults
   }
 
+  const { url, headers, usingBuiltInServerKey } = resolveOpenRouterEndpoint(apiKey);
   const targetModel = (modelName || DEFAULT_OPENROUTER_MODEL).trim();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);
 
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetch(url, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${trimmed}`,
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'Manni Expense Tracker',
-      },
+      headers,
       body: JSON.stringify({
         model: targetModel,
         messages: [
@@ -193,7 +231,7 @@ export async function testOpenRouterApiKey(
         ok: false,
         provider: 'OpenRouter',
         availableModels,
-        message: `OpenRouter rejected "${targetModel}" (${res.status}): ${errBody.slice(0, 300)}`,
+        message: `OpenRouter (${usingBuiltInServerKey ? 'Built-in Key' : 'Custom Key'}) rejected "${targetModel}" (${res.status}): ${errBody.slice(0, 300)}`,
       };
     }
 
@@ -204,7 +242,7 @@ export async function testOpenRouterApiKey(
       ok: true,
       provider: 'OpenRouter',
       availableModels,
-      message: `Connected via OpenRouter (${routedModel}). Loaded ${availableModels.length} free vision option(s).`,
+      message: `Connected via ${usingBuiltInServerKey ? 'Built-in Manni AI' : 'Custom OpenRouter Key'} (${routedModel}). Loaded ${availableModels.length} free vision option(s).`,
     };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
@@ -225,29 +263,23 @@ export async function testOpenRouterApiKey(
 
 async function callOpenRouterSingleModel(params: {
   visionImageDataUrl: string;
-  apiKey: string;
+  apiKey?: string;
   model: string;
   systemPrompt: string;
   timeoutMs: number;
 }): Promise<{ jsonText: string; actualModel: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs);
+  const { url, headers } = resolveOpenRouterEndpoint(params.apiKey);
 
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetch(url, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${params.apiKey.trim()}`,
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'Manni Expense Tracker',
-      },
+      headers,
       body: JSON.stringify({
         model: params.model,
         temperature: 0,
-        // Explicitly turn OFF chain-of-thought reasoning so Nemotron / thinking models
-        // output the JSON immediately on token #1 instead of writing an essay and hitting finish_reason: length
         reasoning: { enabled: false },
         include_reasoning: false,
         messages: [
@@ -322,12 +354,11 @@ async function callOpenRouterSingleModel(params: {
 
 /**
  * Direct Multimodal Vision Receipt Extraction via OpenRouter.
- * Always tries the user's selected model first. If that specific free endpoint is temporarily
- * rate-limited or unavailable, falls back across other OpenRouter `:free` vision models.
+ * Works with either the user's custom key OR the built-in app key (`/api/openrouter` or `VITE_OPENROUTER_API_KEY`).
  */
 export async function parseReceiptWithOpenRouter(params: {
   imageDataUrl: string;
-  apiKey: string;
+  apiKey?: string;
   modelName?: string;
   defaultCurrency?: string;
 }): Promise<OpenRouterParsedReceipt> {
@@ -365,7 +396,6 @@ CRITICAL RULES:
 5. Strip leading 5-6 digit SKU codes. NEVER invent fake "Miscellaneous" filler items.
 6. Return ONLY raw JSON starting with { and ending with }.`;
 
-  // Prioritize nemotron-3-nano-omni:free (fastest, non-essay vision model) over nemotron-3.5-super-vl:free when backing up
   const cachedOrModels = await getSetting<string[]>('cachedOpenRouterModels', []);
   const nanoBackup = (Array.isArray(cachedOrModels) ? cachedOrModels : []).find(
     (m) => m !== targetModel && m.toLowerCase().includes('nemotron') && m.toLowerCase().includes('nano')

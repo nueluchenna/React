@@ -379,8 +379,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const detectedKeyType =
     provider === 'openrouter'
       ? openRouterApiKey.trim().length > 10
-        ? `OpenRouter Active (${openRouterModel.replace(/:free$/i, '').split('/').pop()})`
-        : 'OpenRouter (Enter sk-or- key)'
+        ? `Custom Key (${openRouterModel.replace(/:free$/i, '').split('/').pop()})`
+        : `Built-in AI Ready (${openRouterModel.replace(/:free$/i, '').split('/').pop()})`
       : provider === 'groq'
       ? groqApiKey.trim().length > 10
         ? `Groq Active (${groqModel.split('/').pop()})`
@@ -465,7 +465,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-[#526077] mb-1.5">
-                OpenRouter API key (auto-saved locally)
+                Personal OpenRouter key (optional — leave blank to use built-in AI)
               </label>
               <div className="relative">
                 <input
@@ -485,7 +485,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }
                     setKeyTestResult(null);
                   }}
-                  placeholder="sk-or-v1-..."
+                  placeholder="Optional: sk-or-v1-... (uses built-in key if empty)"
                   className="w-full pl-4 pr-10 py-2.5 rounded-xl bg-white text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25"
                 />
                 <button
@@ -689,7 +689,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button
             type="button"
-            disabled={testingKey || !activeKeyValue.trim()}
+            disabled={testingKey || (provider !== 'openrouter' && !activeKeyValue.trim())}
             onClick={handleTestApiKey}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#E9EEF5] disabled:opacity-40 text-[#0B1221] font-semibold text-xs transition cursor-pointer"
           >
@@ -698,7 +698,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : (
               <CheckCircle2 className="w-3.5 h-3.5" />
             )}
-            <span>{testingKey ? 'Testing...' : 'Test API key'}</span>
+            <span>{testingKey ? 'Testing...' : 'Test AI connection'}</span>
           </button>
 
           <button
