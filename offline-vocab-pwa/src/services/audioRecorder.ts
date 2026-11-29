@@ -1,8 +1,20 @@
-import { getStoredGroqKey, transcribeWithGroqWhisper } from './translationService';
+import { SonioxClient, SpeechToTextAPIResponse } from '@soniox/speech-to-text-web';
+import {
+  getStoredSonioxKey,
+  getStoredSonioxModel,
+  getStoredGroqKey,
+  getStoredCourseTopic,
+  transcribeWithGroqWhisper
+} from './translationService';
 
 export type AudioChunkCallback = (pcmData: Float32Array) => void;
 export type AudioLevelCallback = (rmsLevel: number) => void;
-export type LiveSpeechCallback = (text: string, isFinal: boolean) => void;
+export type LiveSpeechCallback = (
+  text: string,
+  isFinal: boolean,
+  translatedText?: string
+) => void;
+export type RecorderErrorCallback = (errorMsg: string) => void;
 
 const TARGET_SAMPLE_RATE = 16000;
 const MIN_SPEECH_DURATION_SECONDS = 1.4;
@@ -16,6 +28,7 @@ export class ContinuousAudioRecorder {
   private audioContext: AudioContext | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private sonioxClient: SonioxClient | null = null;
   private mediaRecorder: MediaRecorder | null = null;
   private startNextMediaCycle: (() => void) | null = null;
   private mediaCycleStartTime = 0;
@@ -32,15 +45,18 @@ export class ContinuousAudioRecorder {
   private onChunk: AudioChunkCallback;
   private onLevel?: AudioLevelCallback;
   private onLiveSpeech?: LiveSpeechCallback;
+  private onError?: RecorderErrorCallback;
 
   constructor(
     onChunk: AudioChunkCallback,
     onLevel?: AudioLevelCallback,
-    onLiveSpeech?: LiveSpeechCallback
+    onLiveSpeech?: LiveSpeechCallback,
+    onError?: RecorderErrorCallback
   ) {
     this.onChunk = onChunk;
     this.onLevel = onLevel;
     this.onLiveSpeech = onLiveSpeech;
+    this.onError = onError;
   }
 
   public async start(): Promise<void> {
@@ -74,12 +90,15 @@ export class ContinuousAudioRecorder {
     const maxChunkSamples = TARGET_SAMPLE_RATE * MAX_CHUNK_DURATION_SECONDS;
     const overlapSamples = TARGET_SAMPLE_RATE * OVERLAP_DURATION_SECONDS;
 
+    const sonioxKey = getStoredSonioxKey();
     const groqKey = getStoredGroqKey();
-    const useGroqTurbo = Boolean(groqKey && navigator.onLine !== false);
+    const useSoniox = Boolean(sonioxKey && navigator.onLine !== false);
+    const useGroqTurbo = Boolean(!useSoniox && groqKey && navigator.onLine !== false);
 
-    if (useGroqTurbo) {
+    if (useSoniox) {
+      this.startSonioxRealtimeStream(this.stream, sonioxKey);
+    } else if (useGroqTurbo) {
       this.startGroqMediaRecorder(this.stream, groqKey);
-      // Also run interim-only native SpeechRecognition for <100ms live word preview while speaking
       this.startNativeSpeechRecognition(true);
     } else if (this.onLiveSpeech) {
       this.startNativeSpeechRecognition(false);
@@ -93,6 +112,11 @@ export class ContinuousAudioRecorder {
 
       if (this.onLevel) {
         this.onLevel(Math.min(1, instantRms * 6));
+      }
+
+      // If Soniox real-time WebSocket is active, it streams directly from the MediaStream
+      if (useSoniox) {
+        return;
       }
 
       // Smart VAD cutting for Groq Whisper-Large-v3-Turbo
@@ -169,8 +193,120 @@ export class ContinuousAudioRecorder {
   }
 
   /**
-   * VAD-Driven High-Accuracy Bavarian & Technical German transcription via Groq whisper-large-v3-turbo
+   * Real-time <200ms Bavarian + Technical German WebSocket streaming & live translation via Soniox SDK
    */
+  private startSonioxRealtimeStream(stream: MediaStream, apiKey: string): void {
+    const courseTopic = getStoredCourseTopic();
+    const terms = courseTopic
+      .split(/[,;]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    let accumulatedGerman = '';
+    let accumulatedEnglish = '';
+
+    const client = new SonioxClient({
+      apiKey: apiKey.trim(),
+      keepAlive: true,
+      keepAliveInterval: 5000
+    });
+
+    this.sonioxClient = client;
+
+    client
+      .start({
+        model: getStoredSonioxModel(),
+        stream,
+        languageHints: ['de', 'en'],
+        enableLanguageIdentification: true,
+        enableEndpointDetection: true,
+        context: {
+          general: [
+            {
+              key: 'domain',
+              value: 'Technical University Engineering Lecture in Bavaria (German and Bavarian accent)'
+            },
+            { key: 'topic', value: courseTopic }
+          ],
+          terms
+        },
+        translation: {
+          type: 'one_way',
+          target_language: 'en'
+        },
+        onPartialResult: (result: SpeechToTextAPIResponse) => {
+          if (!this.onLiveSpeech || !result?.tokens) return;
+
+          let interimGerman = '';
+          let interimEnglish = '';
+          let endpointReached = false;
+
+          for (const token of result.tokens) {
+            const txt = token.text || '';
+            if (txt === '<end>' || txt === '<fin>') {
+              endpointReached = true;
+              continue;
+            }
+
+            if (token.translation_status === 'translation') {
+              if (token.is_final) {
+                accumulatedEnglish += txt;
+              } else {
+                interimEnglish += txt;
+              }
+            } else {
+              if (token.is_final) {
+                accumulatedGerman += txt;
+              } else {
+                interimGerman += txt;
+              }
+            }
+          }
+
+          const cleanFinalGerman = accumulatedGerman.trim();
+          const hasSentenceEndPunctuation = /[.!?]$/.test(cleanFinalGerman);
+          const wordCount = cleanFinalGerman
+            ? cleanFinalGerman.split(/\s+/).length
+            : 0;
+
+          if (
+            cleanFinalGerman &&
+            (endpointReached ||
+              (hasSentenceEndPunctuation && wordCount >= 3) ||
+              wordCount >= 16)
+          ) {
+            const bestEnglish = (accumulatedEnglish + interimEnglish).trim();
+            this.onLiveSpeech(
+              cleanFinalGerman,
+              true,
+              bestEnglish || undefined
+            );
+            accumulatedGerman = '';
+            accumulatedEnglish = '';
+          }
+
+          const liveGerman = (accumulatedGerman + interimGerman).trim();
+          const liveEnglish = (accumulatedEnglish + interimEnglish).trim();
+          if (liveGerman) {
+            this.onLiveSpeech(liveGerman, false, liveEnglish || undefined);
+          }
+        },
+        onError: (status, message, errorCode) => {
+          console.error('[SonioxClient] Error:', status, message, errorCode);
+          const errText = `Soniox API (${status}${errorCode ? ' ' + errorCode : ''}): ${message}`;
+          if (this.onError) {
+            this.onError(errText);
+          }
+        }
+      })
+      .catch((err) => {
+        console.error('[SonioxClient] Failed to start:', err);
+        if (this.onError) {
+          this.onError(`Soniox start failed: ${err?.message || err}`);
+        }
+      });
+  }
+
   private startGroqMediaRecorder(stream: MediaStream, groqKey: string): void {
     try {
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
@@ -308,6 +444,13 @@ export class ContinuousAudioRecorder {
   public stop(): void {
     this.isRecordingState = false;
     this.startNextMediaCycle = null;
+
+    if (this.sonioxClient) {
+      try {
+        this.sonioxClient.stop();
+      } catch {}
+      this.sonioxClient = null;
+    }
 
     if (this.mediaRecorder) {
       try {

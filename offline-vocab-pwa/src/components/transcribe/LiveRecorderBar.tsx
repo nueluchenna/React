@@ -10,22 +10,24 @@ import {
   Sparkles,
   Users,
   Copy,
-  ExternalLink,
-  ShieldCheck
+  ExternalLink
 } from 'lucide-react';
 import { ContinuousAudioRecorder } from '../../services/audioRecorder';
 import {
+  getStoredSonioxKey,
+  setStoredSonioxKey,
+  getStoredSonioxModel,
+  setStoredSonioxModel,
   getStoredCourseTopic,
   setStoredCourseTopic,
   getStoredGroqKey,
-  setStoredGroqKey,
-  verifyGroqApiKey
+  setStoredGroqKey
 } from '../../services/translationService';
 
 interface LiveRecorderBarProps {
   isModelsReady: boolean;
   onAudioChunk: (pcmData: Float32Array) => void;
-  onLiveSpeechResult: (text: string, isFinal: boolean) => void;
+  onLiveSpeechResult: (text: string, isFinal: boolean, translatedText?: string) => void;
   onManualSentenceSubmit: (text: string) => void;
   onClearTranscript: () => void;
   hasTranscript: boolean;
@@ -54,19 +56,16 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   const [audioLevel, setAudioLevel] = useState(0);
   const [manualInput, setManualInput] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setShowSettings] = useState(!getStoredSonioxKey());
   const [showRoomPanel, setShowRoomPanel] = useState(roomMode !== 'none');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const [sonioxKey, setSonioxKey] = useState(getStoredSonioxKey());
+  const [sonioxModel, setSonioxModel] = useState(getStoredSonioxModel());
   const [courseTopic, setCourseTopic] = useState(getStoredCourseTopic());
   const [groqKey, setGroqKey] = useState(getStoredGroqKey());
   const [savedNotice, setSavedNotice] = useState(false);
-  const [verifyStatus, setVerifyStatus] = useState<{
-    loading: boolean;
-    valid?: boolean;
-    message?: string;
-  }>({ loading: false });
 
   const recorderRef = useRef<ContinuousAudioRecorder | null>(null);
 
@@ -90,11 +89,19 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
       setAudioLevel(0);
       onLiveSpeechResult('', false);
     } else {
+      // Save any typed keys before starting
+      setStoredSonioxKey(sonioxKey);
+      setStoredSonioxModel(sonioxModel);
+      setStoredCourseTopic(courseTopic);
+      setStoredGroqKey(groqKey);
+
       try {
         const recorder = new ContinuousAudioRecorder(
           (chunk) => onAudioChunk(chunk),
           (level) => setAudioLevel(level),
-          (text, isFinal) => onLiveSpeechResult(text, isFinal)
+          (text, isFinal, translatedText) =>
+            onLiveSpeechResult(text, isFinal, translatedText),
+          (errMsg) => setMicError(errMsg)
         );
         recorderRef.current = recorder;
         await recorder.start();
@@ -115,20 +122,12 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
+    setStoredSonioxKey(sonioxKey);
+    setStoredSonioxModel(sonioxModel);
     setStoredCourseTopic(courseTopic);
     setStoredGroqKey(groqKey);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2000);
-  };
-
-  const handleVerifyKey = async () => {
-    setVerifyStatus({ loading: true });
-    const res = await verifyGroqApiKey(groqKey);
-    if (res.valid) {
-      setStoredGroqKey(groqKey);
-      setStoredCourseTopic(courseTopic);
-    }
-    setVerifyStatus({ loading: false, valid: res.valid, message: res.message });
   };
 
   const handleCopyRoomLink = () => {
@@ -175,13 +174,13 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
             type="button"
             onClick={() => setShowSettings((prev) => !prev)}
             className={`flex items-center gap-1.5 text-xs px-3 py-2.5 rounded-lg border transition ${
-              groqKey
-                ? 'bg-emerald-950/50 border-emerald-800 text-emerald-300'
-                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+              sonioxKey
+                ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 font-medium'
+                : 'bg-amber-950/40 border-amber-700/60 text-amber-200 hover:border-amber-600'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            {groqKey ? 'Whisper Large v3: ON' : 'Whisper Large ($0 API)'}
+            {sonioxKey ? `Soniox Live (${sonioxModel}): ON` : 'Configure Soniox API Key'}
           </button>
 
           <button
@@ -221,7 +220,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
               </div>
               <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-mono">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                {groqKey ? 'WHISPER-LARGE' : 'LIVE DE'}
+                {sonioxKey ? 'SONIOX RT' : groqKey ? 'WHISPER' : 'LIVE DE'}
               </span>
             </div>
           )}
@@ -245,7 +244,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-indigo-400" />
               <span className="font-semibold text-white">
-                Live Lecture Room (1 Mic Stream → All Classmates Free)
+                Share Live Transcript & Translations with Classmates (1 Stream → All Students)
               </span>
             </div>
             {roomMode !== 'none' && (
@@ -260,51 +259,58 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           </div>
 
           {roomMode === 'none' && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={onStartHostingRoom}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3 py-1.5 rounded-lg transition"
-              >
-                Host New Lecture Room
-              </button>
-              <span className="text-slate-500">or</span>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (joinCodeInput.trim()) onJoinRoom(joinCodeInput.trim().toUpperCase());
-                }}
-                className="flex items-center gap-1.5"
-              >
-                <input
-                  type="text"
-                  value={joinCodeInput}
-                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Enter Room Code (e.g. BAV42)"
-                  maxLength={8}
-                  className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono uppercase w-44 focus:outline-none focus:border-indigo-500"
-                />
+            <div className="space-y-2 pt-1">
+              <p className="text-slate-400">
+                <strong>How it works:</strong> You click <strong>Host New Lecture Room</strong> and
+                share the link with your classmates. Only your tablet runs Soniox; every German
+                sentence + English translation appears live on their phones/tablets for $0 extra.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  type="submit"
-                  disabled={!joinCodeInput.trim()}
-                  className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1.5 rounded-lg font-medium transition"
+                  type="button"
+                  onClick={onStartHostingRoom}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3 py-1.5 rounded-lg transition"
                 >
-                  Join Room
+                  Host New Lecture Room
                 </button>
-              </form>
+                <span className="text-slate-500">or</span>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (joinCodeInput.trim()) onJoinRoom(joinCodeInput.trim().toUpperCase());
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Enter Room Code (e.g. BAV42)"
+                    maxLength={8}
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono uppercase w-44 focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!joinCodeInput.trim()}
+                    className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1.5 rounded-lg font-medium transition"
+                  >
+                    Join Room
+                  </button>
+                </form>
+              </div>
             </div>
           )}
 
           {roomMode === 'host' && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-indigo-800/50 rounded-lg p-2.5">
               <div>
-                <span className="text-slate-400">Share Room Code with classmates: </span>
+                <span className="text-slate-400">Room Code for classmates: </span>
                 <span className="font-mono font-bold text-sm text-indigo-300 ml-1">
                   {roomCode}
                 </span>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Only your tablet uses the mic/API. Every sentence + English translation broadcasts
-                  live to your classmates for $0.
+                  Send the link below to your WhatsApp/Telegram class group. They don't need an API
+                  key!
                 </p>
               </div>
               <button
@@ -327,8 +333,11 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
                   }`}
                 />
                 <span className="text-slate-200">
-                  Watching Live Lecture Room <strong className="font-mono text-indigo-300">{roomCode}</strong>{' '}
-                  {isRoomConnected ? '(Connected — Live sentences & translations will appear below)' : '(Connecting...)'}
+                  Watching Live Lecture Room{' '}
+                  <strong className="font-mono text-indigo-300">{roomCode}</strong>{' '}
+                  {isRoomConnected
+                    ? '(Connected — Live German sentences & English translations appear below)'
+                    : '(Connecting...)'}
                 </span>
               </div>
             </div>
@@ -336,77 +345,95 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
         </div>
       )}
 
-      {/* Expandable Whisper Large v3 ($0 Free Groq API) + Bavarian/Tech Settings */}
+      {/* Soniox Real-Time WebSocket + Bavarian Context Settings */}
       {showSettings && (
         <form
           onSubmit={handleSaveSettings}
           className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-3 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-slate-200">
-              Free Whisper-Large-v3-Turbo + Bavarian Lecture Setup ($0.00)
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+            <span className="font-semibold text-emerald-300">
+              Soniox Real-Time Bavarian & Technical German WebSocket Setup
             </span>
             <a
-              href="https://console.groq.com/keys"
+              href="https://console.soniox.com"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 underline"
             >
-              Get Free API Key at console.groq.com/keys
+              Get Soniox API Key at console.soniox.com
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-slate-400">
-              1. Free Groq API Key (<code className="text-emerald-300">whisper-large-v3-turbo</code> +{' '}
-              <code className="text-emerald-300">Llama-3.3-70B</code> — stored only on your device):
-            </label>
-            <div className="flex gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="sm:col-span-2 space-y-1">
+              <label className="block text-slate-300 font-medium">
+                1. Soniox API Key (streams live German + instant English translation):
+              </label>
               <input
                 type="password"
-                value={groqKey}
-                onChange={(e) => setGroqKey(e.target.value)}
-                placeholder="Paste free key starting with gsk_..."
-                className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                value={sonioxKey}
+                onChange={(e) => setSonioxKey(e.target.value)}
+                placeholder="Paste your Soniox API key here..."
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 font-mono focus:outline-none focus:border-emerald-500"
               />
-              <button
-                type="button"
-                onClick={handleVerifyKey}
-                disabled={verifyStatus.loading || !groqKey.trim()}
-                className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1.5 rounded-lg font-medium transition"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                {verifyStatus.loading ? 'Testing...' : 'Verify Key'}
-              </button>
             </div>
-            {verifyStatus.message && (
-              <p className={verifyStatus.valid ? 'text-emerald-400' : 'text-rose-400'}>
-                {verifyStatus.message}
-              </p>
-            )}
+
+            <div className="space-y-1">
+              <label className="block text-slate-300 font-medium">Soniox Real-Time Model:</label>
+              <select
+                value={sonioxModel}
+                onChange={(e) => setSonioxModel(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="stt-rt-preview">stt-rt-preview (Recommended)</option>
+                <option value="stt-rt-v6">stt-rt-v6 (Latest v6)</option>
+                <option value="stt-rt-v4">stt-rt-v4</option>
+                <option value="stt-rt-v3">stt-rt-v3</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-1">
             <label className="block text-slate-400">
-              2. Lecture Subject & Bavarian/Technical Prompt Keywords:
+              2. Lecture Subject & Bavarian/Technical Context Terms (sent to Soniox{' '}
+              <code>context.terms</code>):
             </label>
             <input
               type="text"
               value={courseTopic}
               onChange={(e) => setCourseTopic(e.target.value)}
-              placeholder="e.g., Regelungstechnik, Maschinenbau, Halbleiter, Thermodynamik"
+              placeholder="e.g., Regelungstechnik, Übertragungsfunktion, Wirkungsgrad, Halbleiter"
               className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 focus:outline-none focus:border-blue-500"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2">
+          <div className="space-y-1">
+            <label className="block text-slate-400">
+              3. Optional Groq API Key (used by <code>Llama-3.3-70B</code> when you tap a word to
+              build FSRS Cloze cards):
+            </label>
+            <input
+              type="password"
+              value={groqKey}
+              onChange={(e) => setGroqKey(e.target.value)}
+              placeholder="gsk_... (Optional)"
+              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[11px] text-slate-500">
+              Keys are stored only in your browser's localStorage (never exposed to GitHub or
+              students).
+            </span>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg font-medium transition"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-semibold transition"
             >
               <Check className="w-3.5 h-3.5" />
-              {savedNotice ? 'Saved!' : 'Save Settings'}
+              {savedNotice ? 'Saved!' : 'Save Soniox Settings'}
             </button>
           </div>
         </form>
@@ -431,7 +458,11 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
         </button>
       </form>
 
-      {micError && <p className="text-xs text-rose-400">{micError}</p>}
+      {micError && (
+        <div className="bg-rose-950/60 border border-rose-800 text-rose-200 px-3 py-2 rounded-lg text-xs">
+          {micError}
+        </div>
+      )}
     </div>
   );
 };

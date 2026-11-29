@@ -1,7 +1,33 @@
 import { ClozePayload } from '../types/worker';
 
+const SONIOX_KEY_STORAGE = 'techvocab_soniox_api_key';
+const SONIOX_MODEL_STORAGE = 'techvocab_soniox_model';
 const GROQ_KEY_STORAGE = 'techvocab_groq_api_key';
 const COURSE_TOPIC_STORAGE = 'techvocab_course_topic';
+
+export function getStoredSonioxKey(): string {
+  if (typeof window === 'undefined') return '';
+  return localStorage.getItem(SONIOX_KEY_STORAGE) || '';
+}
+
+export function setStoredSonioxKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  if (key.trim()) {
+    localStorage.setItem(SONIOX_KEY_STORAGE, key.trim());
+  } else {
+    localStorage.removeItem(SONIOX_KEY_STORAGE);
+  }
+}
+
+export function getStoredSonioxModel(): string {
+  if (typeof window === 'undefined') return 'stt-rt-preview';
+  return localStorage.getItem(SONIOX_MODEL_STORAGE) || 'stt-rt-preview';
+}
+
+export function setStoredSonioxModel(model: string): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(SONIOX_MODEL_STORAGE, model.trim() || 'stt-rt-preview');
+}
 
 export function getStoredGroqKey(): string {
   if (typeof window === 'undefined') return '';
@@ -46,10 +72,10 @@ export async function verifyGroqApiKey(
     if (res.ok) {
       return {
         valid: true,
-        message: 'Verified! Whisper-Large-v3-Turbo + Llama-3.3-70B ($0 Free Tier) is active.'
+        message: 'Groq Key Verified!'
       };
     }
-    return { valid: false, message: `Invalid API key (HTTP ${res.status}).` };
+    return { valid: false, message: `Invalid Groq key (HTTP ${res.status}).` };
   } catch (err: any) {
     return { valid: false, message: err?.message || 'Network error while verifying key.' };
   }
@@ -57,7 +83,6 @@ export async function verifyGroqApiKey(
 
 /**
  * Built-in Offline Dictionary for common Bavarian dialect expressions & German technical university terms.
- * Provides instant 0ms translation + Hochdeutsch normalization even when completely offline.
  */
 export const BAVARIAN_AND_TECH_LEXICON: Record<
   string,
@@ -191,6 +216,56 @@ export function buildClozeSentence(sentence: string, targetWord: string): string
 
 const translationCache = new Map<string, string>();
 
+/**
+ * Translates a German/Bavarian sentence or term using Groq Llama-3.3-70B if a Groq key is configured.
+ */
+async function groqSentenceTranslate(text: string, groqKey: string): Promise<string> {
+  const clean = text.trim();
+  const cacheKey = `groq:${clean.toLowerCase()}`;
+  const cached = translationCache.get(cacheKey);
+  if (cached) return cached;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        temperature: 0.1,
+        max_tokens: 180,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Translate the following German (or Bavarian-accented German) text into natural, accurate English. Output ONLY the English translation without quotes or commentary.'
+          },
+          {
+            role: 'user',
+            content: clean
+          }
+        ]
+      })
+    });
+
+    if (!res.ok) throw new Error(`Groq HTTP ${res.status}`);
+    const data = await res.json();
+    const translated = (data.choices?.[0]?.message?.content || '').trim();
+    if (translated) {
+      translationCache.set(cacheKey, translated);
+      return translated;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  throw new Error('Groq sentence translation unavailable');
+}
+
 async function fastGoogleTranslate(text: string): Promise<string> {
   const clean = text.trim();
   if (!clean) return '';
@@ -226,6 +301,10 @@ async function fastGoogleTranslate(text: string): Promise<string> {
 
 async function fastMyMemoryTranslate(text: string): Promise<string> {
   const clean = text.trim();
+  const cacheKey = `mm:${clean.toLowerCase()}`;
+  const cached = translationCache.get(cacheKey);
+  if (cached) return cached;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
@@ -236,7 +315,10 @@ async function fastMyMemoryTranslate(text: string): Promise<string> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const translated = data?.responseData?.translatedText?.trim();
-    if (translated) return translated;
+    if (translated) {
+      translationCache.set(cacheKey, translated);
+      return translated;
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -298,13 +380,9 @@ async function groqContextualTranslate(
 
 const WHISPER_HALLUCINATIONS = [
   /^(Untertitel|Vielen Dank|Danke|Tschüss|Bis bald|Musik|Applaus|Thank you|Subtitles).*$/i,
-  /^Vorlesung an einer Technischen Universität.*$/i
+  /^Vorlesung in Bayern.*$/i
 ];
 
-/**
- * Transcribes an audio blob using Groq's free whisper-large-v3-turbo endpoint
- * conditioned on Bavarian accent & university technical terminology.
- */
 export async function transcribeWithGroqWhisper(
   audioBlob: Blob,
   groqKey: string
@@ -349,6 +427,15 @@ export async function translateSingleText(text: string): Promise<string> {
   const lexiconMatch = BAVARIAN_AND_TECH_LEXICON[clean.toLowerCase()];
   if (lexiconMatch) {
     return lexiconMatch.translation;
+  }
+
+  const groqKey = getStoredGroqKey();
+  if (groqKey) {
+    try {
+      return await groqSentenceTranslate(clean, groqKey);
+    } catch {
+      // Fall back to Google/MyMemory below
+    }
   }
 
   try {

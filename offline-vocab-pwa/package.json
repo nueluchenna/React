@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@soniox/speech-to-text-web": "^1.4.0",
     "@xenova/transformers": "^2.17.2",
     "dexie": "^4.0.8",
     "dexie-react-hooks": "^1.1.7",

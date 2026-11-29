@@ -21,6 +21,7 @@ export function App() {
   const [isReviewingSession, setIsReviewingSession] = useState(false);
   const [manualSegments, setManualSegments] = useState<TranscriptSegment[]>([]);
   const [interimSpeech, setInterimSpeech] = useState('');
+  const [interimTranslation, setInterimTranslation] = useState('');
 
   // Live Lecture Room state (Host 1 stream -> Many Students free)
   const [roomMode, setRoomMode] = useState<'none' | 'host' | 'student'>('none');
@@ -88,7 +89,8 @@ export function App() {
       const sentences = rawSentences.map((rawText, idx) => ({
         sentenceId: `${chunkId}-s${idx}`,
         rawText,
-        translatedText: preTranslatedText,
+        translatedText:
+          rawSentences.length === 1 && preTranslatedText ? preTranslatedText : undefined,
         words: rawText.split(/\s+/).filter(Boolean)
       }));
 
@@ -101,8 +103,10 @@ export function App() {
         // Auto-translate each sentence into English for live dual-language subtitles
         // and broadcast to classmates if currently hosting a Live Lecture Room
         sentences.forEach(async (s) => {
-          const eng = preTranslatedText || (await translateSingleText(s.rawText));
-          if (eng && !preTranslatedText) {
+          const initialEng =
+            rawSentences.length === 1 && preTranslatedText ? preTranslatedText.trim() : '';
+          const eng = initialEng || (await translateSingleText(s.rawText));
+          if (eng) {
             updateSentenceTranslation(chunkId, s.sentenceId, eng);
           }
           if (!fromBroadcast && roomModeRef.current === 'host' && roomCodeRef.current) {
@@ -170,14 +174,16 @@ export function App() {
   );
 
   const handleLiveSpeechResult = useCallback(
-    (text: string, isFinal: boolean) => {
+    (text: string, isFinal: boolean, translatedText?: string) => {
       if (isFinal) {
         if (text.trim()) {
-          appendSentenceSegment(text.trim(), 'speech');
+          appendSentenceSegment(text.trim(), 'speech', translatedText);
         }
         setInterimSpeech('');
+        setInterimTranslation('');
       } else {
         setInterimSpeech(text);
+        setInterimTranslation(translatedText || '');
       }
     },
     [appendSentenceSegment]
@@ -187,6 +193,7 @@ export function App() {
     clearTranscript();
     setManualSegments([]);
     setInterimSpeech('');
+    setInterimTranslation('');
   };
 
   return (
@@ -232,6 +239,7 @@ export function App() {
             <InteractiveTranscript
               segments={combinedSegments}
               interimText={interimSpeech}
+              interimTranslation={interimTranslation}
               onWordSelect={(word, sentence, existingTranslation) =>
                 requestClozeGeneration(word, sentence, existingTranslation)
               }
