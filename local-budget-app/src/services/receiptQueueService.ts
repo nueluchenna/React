@@ -153,7 +153,7 @@ export async function processSinglePendingReceipt(
         forceLocalOCR: options?.forceLocalOCR,
         onProgress: options?.onProgress,
       }),
-      75000,
+      90000,
       'Receipt extraction'
     );
 

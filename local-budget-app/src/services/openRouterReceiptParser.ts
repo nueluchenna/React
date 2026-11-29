@@ -18,10 +18,6 @@ export const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
 export const BUILTIN_FREE_OPENROUTER_VISION_MODELS: string[] = [
   'openrouter/free',
   'nvidia/nemotron-nano-12b-v2-vl:free',
-  'qwen/qwen2.5-vl-32b-instruct:free',
-  'qwen/qwen2.5-vl-72b-instruct:free',
-  'mistralai/mistral-small-3.1-24b-instruct:free',
-  'meta-llama/llama-3.2-11b-vision-instruct:free',
   'google/gemma-3-27b-it:free',
 ];
 
@@ -329,21 +325,19 @@ CRITICAL RULES:
 5. Strip leading 5-6 digit SKU codes. NEVER invent fake "Miscellaneous" filler items.
 6. Return ONLY raw JSON with no markdown fences or commentary.`;
 
-  // Use locally cached/builtin model list instead of making a network fetch during receipt extraction
+  // Always try the user's selected model FIRST (including openrouter/free),
+  // and if a specific model fails or rate-limits, fall back once to openrouter/free.
   const cachedOrModels = await getSetting<string[]>('cachedOpenRouterModels', []);
-  const backupPool = Array.from(
-    new Set([
-      ...(Array.isArray(cachedOrModels) ? cachedOrModels : []),
-      ...BUILTIN_FREE_OPENROUTER_VISION_MODELS,
-    ])
-  ).filter((m) => m !== DEFAULT_OPENROUTER_MODEL && m !== targetModel);
+  const nemotronBackup = (Array.isArray(cachedOrModels) ? cachedOrModels : []).find(
+    (m) => m !== targetModel && m.toLowerCase().includes('nemotron')
+  );
 
-  // Try at most 2 models (user's chosen model + 1 fast backup) with a crisp 14s timeout each
-  // so total OpenRouter time never exceeds ~28s and leaves plenty of headroom for Local OCR fallback.
   const candidates: string[] =
     targetModel === DEFAULT_OPENROUTER_MODEL
-      ? [...backupPool.slice(0, 2), DEFAULT_OPENROUTER_MODEL].slice(0, 2)
-      : [targetModel, ...backupPool.slice(0, 1)];
+      ? nemotronBackup
+        ? [DEFAULT_OPENROUTER_MODEL, nemotronBackup]
+        : [DEFAULT_OPENROUTER_MODEL]
+      : [targetModel, DEFAULT_OPENROUTER_MODEL];
 
   const errors: string[] = [];
   let winner: { jsonText: string; actualModel: string } | null = null;
@@ -355,7 +349,7 @@ CRITICAL RULES:
         apiKey: params.apiKey,
         model: candidate,
         systemPrompt,
-        timeoutMs: 14000,
+        timeoutMs: 35000,
       });
       break;
     } catch (err) {
