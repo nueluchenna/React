@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FlaskConical,
   Upload,
@@ -44,7 +44,18 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
   const [hasStartedRun, setHasStartedRun] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const [ocrProgress, setOcrProgress] = useState(0);
+
+  useEffect(() => {
+    if (!aiLoading) return;
+    const start = performance.now();
+    setAiElapsedSec(0);
+    const interval = setInterval(() => {
+      setAiElapsedSec(Number(((performance.now() - start) / 1000).toFixed(1)));
+    }, 200);
+    return () => clearInterval(interval);
+  }, [aiLoading]);
 
   const [ocrResult, setOcrResult] = useState<OCRResult | null>(null);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -252,7 +263,7 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
             ) : (
               <Sparkles className="w-3.5 h-3.5" />
             )}
-            <span>Test AI only</span>
+            <span>{aiLoading ? `Testing AI (${aiElapsedSec.toFixed(1)}s)...` : 'Test AI only'}</span>
           </button>
 
           <button
@@ -391,7 +402,12 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
             {aiLoading ? (
               <div className="p-6 text-center text-xs text-[#526077] flex flex-col items-center gap-2">
                 <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
-                <span>Calling AI model...</span>
+                <span className="font-mono font-semibold text-[#0B1221]">
+                  Calling AI model... {aiElapsedSec.toFixed(1)}s
+                </span>
+                <span className="text-[11px] text-[#7C8BA1]">
+                  Waiting up to 90s for busy free models
+                </span>
               </div>
             ) : aiError ? (
               <div className="p-3 rounded-xl bg-[#FEE2E2] text-xs text-[#BE123C] flex items-start gap-1.5">

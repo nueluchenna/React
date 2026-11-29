@@ -349,7 +349,7 @@ CRITICAL RULES:
         apiKey: params.apiKey,
         model: candidate,
         systemPrompt,
-        timeoutMs: 35000,
+        timeoutMs: 90000,
       });
       break;
     } catch (err) {

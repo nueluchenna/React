@@ -18,6 +18,7 @@ type NotificationListener = (notif: QueueSyncNotification) => void;
 const listeners = new Set<NotificationListener>();
 let isDrainingQueue = false;
 const activeProcessingIds = new Set<string>();
+let wasHiddenDuringProcessing = false;
 
 export function subscribeQueueNotifications(fn: NotificationListener): () => void {
   listeners.add(fn);
@@ -51,6 +52,24 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
         reject(err);
       });
   });
+}
+
+/**
+ * Requests a temporary Screen WakeLock on mobile browsers while a receipt is extracting
+ * so the phone screen does not go to sleep and drop the active AI connection.
+ */
+async function acquireScreenWakeLock(): Promise<(() => void) | null> {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+      const sentinel = await navigator.wakeLock.request('screen');
+      return () => {
+        void sentinel.release().catch(() => {});
+      };
+    }
+  } catch {
+    // Browser declined or doesn't support wakeLock
+  }
+  return null;
 }
 
 /**
@@ -141,7 +160,11 @@ export async function processSinglePendingReceipt(
   const item = await db.pendingReceipts.get(pendingId);
   if (!item) return null;
 
+  const startedAt = performance.now();
+  wasHiddenDuringProcessing = document.visibilityState === 'hidden';
   activeProcessingIds.add(pendingId);
+  const releaseWakeLock = await acquireScreenWakeLock();
+
   await db.pendingReceipts.update(pendingId, {
     status: 'processing',
     errorMessage: undefined,
@@ -153,9 +176,11 @@ export async function processSinglePendingReceipt(
         forceLocalOCR: options?.forceLocalOCR,
         onProgress: options?.onProgress,
       }),
-      90000,
+      180000,
       'Receipt extraction'
     );
+
+    const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1);
 
     const shortModel = extracted.modelUsed
       ? extracted.modelUsed.replace(/:free$/i, '').split('/').pop()
@@ -202,7 +227,7 @@ export async function processSinglePendingReceipt(
         amount: newTx.amount,
         currency: newTx.currency,
         transactionId: newTx.id,
-        message: `Used Local OCR (${newTx.merchant} ${newTx.currency} ${newTx.amount.toFixed(
+        message: `Used Local OCR in ${elapsedSec}s (${newTx.merchant} ${newTx.currency} ${newTx.amount.toFixed(
           2
         )}). Reason: ${extracted.fallbackReason.slice(0, 100)}`,
       });
@@ -216,24 +241,36 @@ export async function processSinglePendingReceipt(
         transactionId: newTx.id,
         message: `${engineTag} extracted ${newTx.merchant} (${newTx.currency} ${newTx.amount.toFixed(
           2
-        )})`,
+        )}) in ${elapsedSec}s`,
       });
     }
 
     return newTx;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to extract receipt';
-    await db.pendingReceipts.update(pendingId, {
-      status: 'failed',
-      errorMessage: msg,
-    });
-    emitNotification({
-      id: crypto.randomUUID(),
-      type: 'error',
-      message: `Receipt extraction failed: ${msg}`,
-    });
+    const interruptedByBackground =
+      wasHiddenDuringProcessing || document.visibilityState === 'hidden';
+
+    if (interruptedByBackground) {
+      // Phone OS paused the connection while app was in the background — keep it queued so it auto-resumes on return!
+      await db.pendingReceipts.update(pendingId, {
+        status: 'queued',
+        errorMessage: 'Paused while app was in background — will auto-resume.',
+      });
+    } else {
+      await db.pendingReceipts.update(pendingId, {
+        status: 'failed',
+        errorMessage: msg,
+      });
+      emitNotification({
+        id: crypto.randomUUID(),
+        type: 'error',
+        message: `Receipt extraction failed: ${msg}`,
+      });
+    }
     return null;
   } finally {
+    releaseWakeLock?.();
     activeProcessingIds.delete(pendingId);
   }
 }
@@ -280,7 +317,9 @@ export function registerAutoSyncListeners(): () => void {
   };
 
   const handleVisibilityChange = () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'hidden' && activeProcessingIds.size > 0) {
+      wasHiddenDuringProcessing = true;
+    } else if (document.visibilityState === 'visible') {
       void processOfflineQueue(false);
     }
   };
