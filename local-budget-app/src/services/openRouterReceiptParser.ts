@@ -7,6 +7,7 @@
 import {
   SPENDEE_CATEGORIES,
   normalizeCategory,
+  getSetting,
   type LineItem,
   type SpendeeCategory,
 } from '../db/db';
@@ -328,22 +329,21 @@ CRITICAL RULES:
 5. Strip leading 5-6 digit SKU codes. NEVER invent fake "Miscellaneous" filler items.
 6. Return ONLY raw JSON with no markdown fences or commentary.`;
 
-  let liveFree: string[] = [];
-  try {
-    liveFree = (await fetchOpenRouterFreeVisionModels()).filter(
-      (m) => m !== DEFAULT_OPENROUTER_MODEL && m !== targetModel
-    );
-  } catch {
-    liveFree = BUILTIN_FREE_OPENROUTER_VISION_MODELS.filter(
-      (m) => m !== DEFAULT_OPENROUTER_MODEL && m !== targetModel
-    );
-  }
+  // Use locally cached/builtin model list instead of making a network fetch during receipt extraction
+  const cachedOrModels = await getSetting<string[]>('cachedOpenRouterModels', []);
+  const backupPool = Array.from(
+    new Set([
+      ...(Array.isArray(cachedOrModels) ? cachedOrModels : []),
+      ...BUILTIN_FREE_OPENROUTER_VISION_MODELS,
+    ])
+  ).filter((m) => m !== DEFAULT_OPENROUTER_MODEL && m !== targetModel);
 
-  // Always try the user's explicit model first (unless openrouter/free is chosen, where we try fast nemotron/qwen vision models first)
+  // Try at most 2 models (user's chosen model + 1 fast backup) with a crisp 14s timeout each
+  // so total OpenRouter time never exceeds ~28s and leaves plenty of headroom for Local OCR fallback.
   const candidates: string[] =
     targetModel === DEFAULT_OPENROUTER_MODEL
-      ? [...liveFree.slice(0, 4), DEFAULT_OPENROUTER_MODEL]
-      : [targetModel, ...liveFree.slice(0, 3), DEFAULT_OPENROUTER_MODEL];
+      ? [...backupPool.slice(0, 2), DEFAULT_OPENROUTER_MODEL].slice(0, 2)
+      : [targetModel, ...backupPool.slice(0, 1)];
 
   const errors: string[] = [];
   let winner: { jsonText: string; actualModel: string } | null = null;
@@ -355,7 +355,7 @@ CRITICAL RULES:
         apiKey: params.apiKey,
         model: candidate,
         systemPrompt,
-        timeoutMs: 25000,
+        timeoutMs: 14000,
       });
       break;
     } catch (err) {
