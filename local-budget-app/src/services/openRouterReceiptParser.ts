@@ -48,17 +48,52 @@ function sanitizeDateISO(raw?: string): string {
   return todayISO();
 }
 
-function extractJsonObject(raw: string): string | null {
+/**
+ * Extracts a JSON object from raw model output, or repairs a truncated JSON object
+ * if the model hit finish_reason: length mid-stream after outputting merchant/total/items.
+ */
+function extractOrRepairJsonObject(raw: string): string | null {
+  if (!raw) return null;
   const stripped = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/^```json\s*/i, '')
     .replace(/^```\s*/i, '')
     .replace(/```\s*$/i, '')
     .trim();
+
   const firstBrace = stripped.indexOf('{');
+  if (firstBrace === -1) return null;
+
   const lastBrace = stripped.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    return stripped.slice(firstBrace, lastBrace + 1);
+  if (lastBrace > firstBrace) {
+    const candidate = stripped.slice(firstBrace, lastBrace + 1);
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && ('merchant' in parsed || 'totalAmount' in parsed)) {
+        return candidate;
+      }
+    } catch {
+      // fall through to truncation repair
+    }
   }
+
+  // Attempt truncation repair if JSON started with {"merchant": ... "lineItems": [ ...
+  const partial = stripped.slice(firstBrace);
+  if (!partial.includes('"merchant"') && !partial.includes('"totalAmount"')) {
+    return null;
+  }
+
+  const lastCompleteItemEnd = partial.lastIndexOf('}');
+  if (lastCompleteItemEnd > 0 && partial.includes('"lineItems"')) {
+    const repaired = partial.slice(0, lastCompleteItemEnd + 1) + ']}';
+    try {
+      JSON.parse(repaired);
+      return repaired;
+    } catch {
+      // ignore
+    }
+  }
+
   return null;
 }
 
@@ -130,7 +165,7 @@ export async function testOpenRouterApiKey(
 
   const targetModel = (modelName || DEFAULT_OPENROUTER_MODEL).trim();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 18000);
+  const timer = setTimeout(() => controller.abort(), 25000);
 
   try {
     const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -144,9 +179,11 @@ export async function testOpenRouterApiKey(
       },
       body: JSON.stringify({
         model: targetModel,
-        messages: [{ role: 'user', content: 'Reply with OK' }],
-        max_tokens: 256,
-        reasoning: { effort: 'low' },
+        messages: [
+          { role: 'system', content: '/no_think\nReply concisely without reasoning.' },
+          { role: 'user', content: 'Reply with OK' },
+        ],
+        reasoning: { enabled: false },
       }),
     });
 
@@ -156,7 +193,7 @@ export async function testOpenRouterApiKey(
         ok: false,
         provider: 'OpenRouter',
         availableModels,
-        message: `OpenRouter rejected "${targetModel}" (${res.status}): ${errBody.slice(0, 180)}`,
+        message: `OpenRouter rejected "${targetModel}" (${res.status}): ${errBody.slice(0, 300)}`,
       };
     }
 
@@ -208,9 +245,11 @@ async function callOpenRouterSingleModel(params: {
       },
       body: JSON.stringify({
         model: params.model,
-        temperature: 0.1,
-        max_tokens: 4096,
-        reasoning: { effort: 'low' },
+        temperature: 0,
+        // Explicitly turn OFF chain-of-thought reasoning so Nemotron / thinking models
+        // output the JSON immediately on token #1 instead of writing an essay and hitting finish_reason: length
+        reasoning: { enabled: false },
+        include_reasoning: false,
         messages: [
           { role: 'system', content: params.systemPrompt },
           {
@@ -218,7 +257,7 @@ async function callOpenRouterSingleModel(params: {
             content: [
               {
                 type: 'text',
-                text: 'Extract all receipt fields and itemized line items from this receipt photo into the required JSON object. Return JSON only.',
+                text: '/no_think\nOutput ONLY the raw JSON object starting immediately with { and ending with }. Do NOT write any analysis, numbered steps, or explanation.',
               },
               {
                 type: 'image_url',
@@ -232,7 +271,7 @@ async function callOpenRouterSingleModel(params: {
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`OpenRouter (${params.model}) HTTP ${res.status}: ${errText.slice(0, 180)}`);
+      throw new Error(`OpenRouter (${params.model}) HTTP ${res.status}: ${errText.slice(0, 350)}`);
     }
 
     const data = await res.json();
@@ -254,18 +293,18 @@ async function callOpenRouterSingleModel(params: {
     const rawReasoning: string =
       typeof choice?.message?.reasoning === 'string' ? choice.message.reasoning : '';
 
-    const jsonFromContent = extractJsonObject(rawContent);
+    const jsonFromContent = extractOrRepairJsonObject(rawContent);
     if (jsonFromContent) {
       return { jsonText: jsonFromContent, actualModel };
     }
 
-    const jsonFromReasoning = extractJsonObject(rawReasoning);
+    const jsonFromReasoning = extractOrRepairJsonObject(rawReasoning);
     if (jsonFromReasoning) {
       return { jsonText: jsonFromReasoning, actualModel };
     }
 
     const finishReason = choice?.finish_reason || 'unknown';
-    const preview = (rawContent || rawReasoning).slice(0, 100);
+    const preview = (rawContent || rawReasoning).slice(0, 500);
     throw new Error(
       `Model "${actualModel}" returned empty/non-JSON output (finish_reason: ${finishReason}${
         preview ? `, preview: "${preview}"` : ''
@@ -304,7 +343,8 @@ export async function parseReceiptWithOpenRouter(params: {
     2400
   );
 
-  const systemPrompt = `You are a precise multimodal receipt extraction engine. Look directly at the receipt image (ignoring any faint logo or QR code bleeding through from the back of the paper) and return ONLY a valid JSON object matching this exact structure:
+  const systemPrompt = `/no_think
+You are a precise multimodal receipt extraction engine. Do NOT think out loud, do NOT write numbered steps, and do NOT explain your analysis. Start your response immediately with the opening brace { of the JSON object:
 {
   "merchant": "Store or restaurant name (never a street address or city)",
   "date": "YYYY-MM-DD (fallback to ${today} if illegible)",
@@ -323,21 +363,20 @@ CRITICAL RULES:
 3. European receipts use commas as decimals (49,22 = 49.22) and totals may be labeled "zu zahlen", "Summe", "ALDI PREIS", "Kreditkarte", "Kartenzahlung", or "TOTAL".
 4. Parse multi-quantity items accurately (e.g. "Speisequark 0%  1,19 x 4  4,76 A" -> quantity: 4, unitPrice: 1.19, totalPrice: 4.76).
 5. Strip leading 5-6 digit SKU codes. NEVER invent fake "Miscellaneous" filler items.
-6. Return ONLY raw JSON with no markdown fences or commentary.`;
+6. Return ONLY raw JSON starting with { and ending with }.`;
 
-  // Always try the user's selected model FIRST (including openrouter/free),
-  // and if a specific model fails or rate-limits, fall back once to openrouter/free.
+  // Prioritize nemotron-3-nano-omni:free (fastest, non-essay vision model) over nemotron-3.5-super-vl:free when backing up
   const cachedOrModels = await getSetting<string[]>('cachedOpenRouterModels', []);
-  const nemotronBackup = (Array.isArray(cachedOrModels) ? cachedOrModels : []).find(
-    (m) => m !== targetModel && m.toLowerCase().includes('nemotron')
+  const nanoBackup = (Array.isArray(cachedOrModels) ? cachedOrModels : []).find(
+    (m) => m !== targetModel && m.toLowerCase().includes('nemotron') && m.toLowerCase().includes('nano')
   );
 
   const candidates: string[] =
     targetModel === DEFAULT_OPENROUTER_MODEL
-      ? nemotronBackup
-        ? [DEFAULT_OPENROUTER_MODEL, nemotronBackup]
+      ? nanoBackup
+        ? [nanoBackup, DEFAULT_OPENROUTER_MODEL]
         : [DEFAULT_OPENROUTER_MODEL]
-      : [targetModel, DEFAULT_OPENROUTER_MODEL];
+      : [targetModel, ...(nanoBackup ? [nanoBackup] : []), DEFAULT_OPENROUTER_MODEL].slice(0, 2);
 
   const errors: string[] = [];
   let winner: { jsonText: string; actualModel: string } | null = null;
@@ -363,7 +402,7 @@ CRITICAL RULES:
     throw new Error(
       errors.length === 1
         ? errors[0]
-        : `All OpenRouter free models failed (${errors.length} tried). First error: ${errors[0]}`
+        : `All OpenRouter free models failed (${errors.length} tried):\n• ${errors.join('\n• ')}`
     );
   }
 
