@@ -1,8 +1,43 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TranscriptSegment } from '../../types/flashcard';
-import { Volume2, Sparkles, Radio, Languages } from 'lucide-react';
+import { Volume2, Sparkles, Radio, Languages, ArrowDown } from 'lucide-react';
 import { ttsService } from '../../services/ttsService';
 import { classifyGermanToken } from '../../services/translationService';
+
+type FontSizeOption = 'sm' | 'md' | 'lg';
+
+const FONT_SIZE_KEY = 'techvocab_font_size';
+
+function getStoredFontSize(): FontSizeOption {
+  if (typeof window === 'undefined') return 'sm';
+  const stored = localStorage.getItem(FONT_SIZE_KEY);
+  if (stored === 'sm' || stored === 'md' || stored === 'lg') return stored;
+  return 'sm';
+}
+
+const FONT_SIZE_CLASSES: Record<
+  FontSizeOption,
+  { german: string; english: string; rowPad: string; wordPad: string }
+> = {
+  sm: {
+    german: 'text-[13px] sm:text-sm leading-snug',
+    english: 'text-[11px] sm:text-xs leading-snug',
+    rowPad: 'px-3 py-2',
+    wordPad: 'px-1 py-0.5'
+  },
+  md: {
+    german: 'text-sm sm:text-[15px] leading-relaxed',
+    english: 'text-xs sm:text-[13px] leading-snug',
+    rowPad: 'px-3.5 py-2.5',
+    wordPad: 'px-1.5 py-0.5'
+  },
+  lg: {
+    german: 'text-base sm:text-lg leading-relaxed',
+    english: 'text-xs sm:text-sm leading-relaxed',
+    rowPad: 'px-4 py-3',
+    wordPad: 'px-1.5 py-0.5'
+  }
+};
 
 interface InteractiveTranscriptProps {
   segments: TranscriptSegment[];
@@ -17,10 +52,76 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
   interimTranslation,
   onWordSelect
 }) => {
+  const [fontSize, setFontSize] = useState<FontSizeOption>(getStoredFontSize);
+  const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const [isUserPaused, setIsUserPaused] = useState(false);
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollTimeRef = useRef<number>(0);
+
+  const handleChangeFontSize = (size: FontSizeOption) => {
+    setFontSize(size);
+    try {
+      localStorage.setItem(FONT_SIZE_KEY, size);
+    } catch {}
+  };
+
+  // Detect if the user scrolled up to read earlier text at their own pace
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom > 72) {
+      setIsUserPaused(true);
+    } else if (distanceFromBottom < 24) {
+      setIsUserPaused(false);
+    }
+  };
+
+  // Smooth, throttled auto-scroll so text glides gently without jumping too fast to read
+  useEffect(() => {
+    if (!autoScrollEnabled || isUserPaused) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const now = Date.now();
+    const minIntervalMs = 350;
+    const timeSinceLast = now - lastScrollTimeRef.current;
+
+    const performSmoothScroll = () => {
+      if (!scrollContainerRef.current) return;
+      lastScrollTimeRef.current = Date.now();
+      scrollContainerRef.current.scrollTo({
+        top: scrollContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    };
+
+    if (timeSinceLast >= minIntervalMs) {
+      performSmoothScroll();
+    } else {
+      const timer = setTimeout(performSmoothScroll, minIntervalMs - timeSinceLast);
+      return () => clearTimeout(timer);
+    }
+  }, [segments, interimText, interimTranslation, autoScrollEnabled, isUserPaused]);
+
+  const handleJumpToLive = () => {
+    setIsUserPaused(false);
+    setAutoScrollEnabled(true);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({
+        top: scrollContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
+  };
+
+  const sizeStyle = FONT_SIZE_CLASSES[fontSize];
+
   if (segments.length === 0 && !interimText) {
     return (
-      <div className="bg-[#F4F6F9] rounded-3xl p-10 sm:p-12 text-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm">
+      <div className="bg-[#F4F6F9] rounded-3xl p-8 sm:p-10 text-center space-y-3">
+        <div className="w-11 h-11 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm">
           <Sparkles className="w-5 h-5 text-[#2563EB]" />
         </div>
         <p className="font-display font-bold text-[#0B1221] text-base">
@@ -38,100 +139,169 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
   }
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
+      {/* Compact Header Bar with Font Size Selector & Auto-Scroll Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
-          Live transcript · Tap any word to save card
-        </h2>
         <div className="flex items-center gap-3 text-[11px] font-medium text-[#526077]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Tech vocab
+          <span className="uppercase tracking-wider font-semibold">Live captions</span>
+          <span className="hidden sm:inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Tech
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="hidden sm:inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Bavarian
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> English
-          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Font Size Pill Toggle (S / M / L) */}
+          <div
+            className="inline-flex items-center bg-[#F4F6F9] p-0.5 rounded-full"
+            role="group"
+            aria-label="Caption font size"
+          >
+            {(
+              [
+                { id: 'sm', label: 'S' },
+                { id: 'md', label: 'M' },
+                { id: 'lg', label: 'L' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleChangeFontSize(opt.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  fontSize === opt.id
+                    ? 'bg-white text-[#0B1221] shadow-sm'
+                    : 'text-[#526077] hover:text-[#0B1221]'
+                }`}
+                title={`Font size: ${opt.label}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Auto-Scroll Toggle Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !autoScrollEnabled;
+              setAutoScrollEnabled(next);
+              if (next) handleJumpToLive();
+            }}
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+              autoScrollEnabled && !isUserPaused
+                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                : 'bg-[#F4F6F9] text-[#526077] hover:bg-[#EBF0F5]'
+            }`}
+          >
+            {autoScrollEnabled && !isUserPaused ? 'Auto-scroll: ON' : 'Auto-scroll: Paused'}
+          </button>
         </div>
       </div>
 
-      <div className="bg-[#F4F6F9] rounded-3xl p-3 sm:p-4 space-y-2.5 max-h-[62vh] overflow-y-auto">
-        {segments.map((segment) => (
-          <div key={segment.chunkId} className="space-y-2.5">
-            {segment.sentences.map((sentence) => (
-              <div
-                key={sentence.sentenceId}
-                className="flex items-start gap-3 p-4 rounded-2xl bg-white shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition"
-              >
-                <button
-                  type="button"
-                  onClick={() => ttsService.speakGerman(sentence.rawText)}
-                  title="Listen to sentence in German"
-                  className="mt-0.5 w-9 h-9 rounded-full bg-[#EBF0F5] hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
+      {/* Compact Scrollable Transcript Container */}
+      <div className="relative">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="bg-[#F4F6F9] rounded-3xl p-2.5 sm:p-3 space-y-2 max-h-[56vh] overflow-y-auto scroll-smooth"
+        >
+          {segments.map((segment) => (
+            <div key={segment.chunkId} className="space-y-2">
+              {segment.sentences.map((sentence) => (
+                <div
+                  key={sentence.sentenceId}
+                  className={`flex items-start gap-2.5 rounded-2xl bg-white shadow-[0_1px_2px_rgba(11,18,33,0.04)] ${sizeStyle.rowPad}`}
                 >
-                  <Volume2 className="w-4 h-4" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => ttsService.speakGerman(sentence.rawText)}
+                    title="Listen to sentence in German"
+                    className="mt-0.5 w-7 h-7 rounded-full bg-[#EBF0F5] hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
 
-                <div className="flex-1 space-y-2.5 min-w-0">
-                  {/* Clickable German Sentence Tokens */}
-                  <p className="text-[15px] sm:text-base leading-relaxed text-[#0B1221] flex flex-wrap gap-x-1 gap-y-1">
-                    {sentence.words.map((word, idx) => {
-                      const tokenType = classifyGermanToken(word);
-                      const badgeStyle =
-                        tokenType === 'bavarian'
-                          ? 'bg-[#FEF3C7] text-[#B45309] font-semibold border border-[#FDE68A]'
-                          : tokenType === 'tech'
-                          ? 'bg-[#EFF6FF] text-[#1D4ED8] font-semibold border border-[#BFDBFE]'
-                          : 'border border-transparent';
+                  <div className="flex-1 space-y-1 min-w-0">
+                    {/* Clickable German Sentence Tokens */}
+                    <p
+                      className={`text-[#0B1221] flex flex-wrap gap-x-0.5 gap-y-0.5 ${sizeStyle.german}`}
+                    >
+                      {sentence.words.map((word, idx) => {
+                        const tokenType = classifyGermanToken(word);
+                        const badgeStyle =
+                          tokenType === 'bavarian'
+                            ? 'bg-[#FEF3C7] text-[#B45309] font-semibold'
+                            : tokenType === 'tech'
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8] font-semibold'
+                            : '';
 
-                      return (
-                        <span
-                          key={`${sentence.sentenceId}-w-${idx}`}
-                          onClick={() =>
-                            onWordSelect(word, sentence.rawText, sentence.translatedText)
-                          }
-                          title={
-                            tokenType === 'bavarian'
-                              ? 'Bavarian expression — tap to translate & normalize'
-                              : tokenType === 'tech'
-                              ? 'Technical vocabulary — tap to create flashcard'
-                              : 'Tap to translate in context'
-                          }
-                          className={`cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[#EBF0F5] hover:text-[#2563EB] active:bg-[#2563EB] active:text-white transition select-none ${badgeStyle}`}
-                        >
-                          {word}
-                        </span>
-                      );
-                    })}
-                  </p>
-
-                  {/* Clean Teal English Subtitle */}
-                  <div className="flex items-start gap-2 pl-3 py-1.5 pr-3 border-l-2 border-[#0D9488] bg-[#F0FDFA] rounded-r-xl">
-                    <Languages className="w-3.5 h-3.5 text-[#0D9488] mt-0.5 shrink-0" />
-                    <p className="text-xs sm:text-sm text-[#0F766E] font-medium leading-snug">
-                      {sentence.translatedText || 'Translating to English...'}
+                        return (
+                          <span
+                            key={`${sentence.sentenceId}-w-${idx}`}
+                            onClick={() =>
+                              onWordSelect(word, sentence.rawText, sentence.translatedText)
+                            }
+                            title={
+                              tokenType === 'bavarian'
+                                ? 'Bavarian expression — tap to translate & normalize'
+                                : tokenType === 'tech'
+                                ? 'Technical vocabulary — tap to create flashcard'
+                                : 'Tap to translate in context'
+                            }
+                            className={`cursor-pointer rounded-md hover:bg-[#EBF0F5] hover:text-[#2563EB] active:bg-[#2563EB] active:text-white transition select-none ${sizeStyle.wordPad} ${badgeStyle}`}
+                          >
+                            {word}
+                          </span>
+                        );
+                      })}
                     </p>
+
+                    {/* Compact Teal English Subtitle */}
+                    <div className="flex items-start gap-1.5 pl-2.5 py-0.5 border-l-2 border-[#0D9488]">
+                      <Languages className="w-3 h-3 text-[#0D9488] mt-0.5 shrink-0" />
+                      <p className={`text-[#0F766E] font-medium ${sizeStyle.english}`}>
+                        {sentence.translatedText || 'Translating...'}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        ))}
-
-        {/* Live streaming interim speech + live translation preview */}
-        {interimText && (
-          <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] space-y-1.5">
-            <div className="flex items-center gap-2 text-[#1D4ED8]">
-              <Radio className="w-4 h-4 text-[#2563EB] animate-pulse shrink-0" />
-              <p className="text-sm font-semibold">{interimText} ...</p>
+              ))}
             </div>
-            {interimTranslation && (
-              <div className="flex items-center gap-1.5 pl-6 text-[#0F766E]">
-                <Languages className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
-                <p className="text-xs font-medium italic">{interimTranslation} ...</p>
+          ))}
+
+          {/* Live streaming interim speech + live translation preview */}
+          {interimText && (
+            <div className={`rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] space-y-1 ${sizeStyle.rowPad}`}>
+              <div className="flex items-center gap-2 text-[#1D4ED8]">
+                <Radio className="w-3.5 h-3.5 text-[#2563EB] animate-pulse shrink-0" />
+                <p className={`font-semibold ${sizeStyle.german}`}>{interimText} ...</p>
               </div>
-            )}
+              {interimTranslation && (
+                <div className="flex items-center gap-1.5 pl-5 text-[#0F766E]">
+                  <Languages className="w-3 h-3 text-[#0D9488] shrink-0" />
+                  <p className={`font-medium italic ${sizeStyle.english}`}>
+                    {interimTranslation} ...
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Floating "Jump to live" pill when user scrolls up to read at their own pace */}
+        {(isUserPaused || !autoScrollEnabled) && (
+          <div className="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none">
+            <button
+              type="button"
+              onClick={handleJumpToLive}
+              className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-lg transition cursor-pointer"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+              <span>Jump to live</span>
+            </button>
           </div>
         )}
       </div>
