@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import App from './App.tsx';
+import Root from './Root.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 
 // Auto-recover from stale Vite dynamic chunk mismatches after a PWA deploy
@@ -29,7 +29,7 @@ if ('serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <Root />
     </ErrorBoundary>
   </StrictMode>
 );
