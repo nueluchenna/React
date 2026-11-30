@@ -1,9 +1,9 @@
 {
-  "name": "Offline German Tech Vocab",
-  "short_name": "TechVocab",
-  "description": "Offline-first live transcription and FSRS flashcard generator",
-  "theme_color": "#0f172a",
-  "background_color": "#0f172a",
+  "name": "techvocab — German & Bavarian Vocab",
+  "short_name": "techvocab",
+  "description": "Live German & Bavarian lecture transcription and FSRS flashcard tracker",
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff",
   "display": "standalone",
   "start_url": "/",
   "icons": [

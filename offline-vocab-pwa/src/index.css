@@ -1,3 +1,63 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --manni-bg: #ffffff;
+    --manni-surface: #f4f6f9;
+    --manni-surface-hover: #e9eef5;
+    --manni-pill: #ebf0f5;
+    --manni-border: #e2e8f0;
+    --manni-ink: #0b1221;
+    --manni-muted: #526077;
+    --manni-subtle: #7c8ba1;
+    --manni-navy: #0b1221;
+    --manni-cobalt: #2563eb;
+    --manni-cobalt-hover: #1d4ed8;
+    --manni-positive: #0d9488;
+    --manni-danger-bg: #fee2e2;
+    --manni-danger: #be123c;
+  }
+
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--manni-bg);
+    color: var(--manni-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.025em;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

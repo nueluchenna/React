@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { Mic, BookOpen } from 'lucide-react';
 import { useAIWorker } from './hooks/useAIWorker';
 import { useFSRSDeck } from './hooks/useFSRSDeck';
 import { Header } from './components/layout/Header';
@@ -100,8 +101,6 @@ export function App() {
           { chunkId, timestamp: Date.now(), sentences }
         ]);
 
-        // Auto-translate each sentence into English for live dual-language subtitles
-        // and broadcast to classmates if currently hosting a Live Lecture Room
         sentences.forEach(async (s) => {
           const initialEng =
             rawSentences.length === 1 && preTranslatedText ? preTranslatedText.trim() : '';
@@ -118,7 +117,6 @@ export function App() {
     [updateSentenceTranslation]
   );
 
-  // Check URL for ?room=CODE so classmates opening a shared link join automatically
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlRoom = params.get('room')?.trim().toUpperCase();
@@ -128,7 +126,6 @@ export function App() {
     }
   }, []);
 
-  // Subscribe when in student room mode
   useEffect(() => {
     if (roomMode !== 'student' || !roomCode) {
       setIsRoomConnected(false);
@@ -197,7 +194,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white text-[#0B1221] flex flex-col">
       <Header
         activeView={activeView}
         setActiveView={(view) => {
@@ -212,9 +209,9 @@ export function App() {
 
       <ModelDownloadBar progress={modelProgress} isReady={isModelsReady} />
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-6 space-y-6">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-28 space-y-8">
         {workerError && (
-          <div className="bg-rose-950/60 border border-rose-800 text-rose-200 px-4 py-2.5 rounded-xl text-xs">
+          <div className="bg-[#FEE2E2] text-[#BE123C] px-4 py-3 rounded-2xl text-xs font-medium">
             {workerError}
           </div>
         )}
@@ -265,6 +262,46 @@ export function App() {
           />
         )}
       </main>
+
+      {/* Manni-Style Flat Mobile Bottom Navigation */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-6 py-2 flex items-center justify-around">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveView('transcribe');
+            setIsReviewingSession(false);
+          }}
+          className={`flex flex-col items-center gap-1 py-1 px-4 text-[11px] cursor-pointer transition ${
+            activeView === 'transcribe'
+              ? 'text-[#0B1221] font-semibold'
+              : 'text-[#7C8BA1] font-medium'
+          }`}
+        >
+          <Mic className="w-5 h-5" strokeWidth={activeView === 'transcribe' ? 2.2 : 1.7} />
+          <span>Transcribe</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveView('review');
+            setIsReviewingSession(false);
+          }}
+          className={`relative flex flex-col items-center gap-1 py-1 px-4 text-[11px] cursor-pointer transition ${
+            activeView === 'review'
+              ? 'text-[#0B1221] font-semibold'
+              : 'text-[#7C8BA1] font-medium'
+          }`}
+        >
+          <BookOpen className="w-5 h-5" strokeWidth={activeView === 'review' ? 2.2 : 1.7} />
+          <span>Review</span>
+          {dueCards.length > 0 && (
+            <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center">
+              {dueCards.length}
+            </span>
+          )}
+        </button>
+      </nav>
 
       <ContextCaptureModal
         isGenerating={isGeneratingCloze}

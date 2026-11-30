@@ -44,8 +44,8 @@ export default defineConfig({
         name: 'Offline German Tech Vocab',
         short_name: 'TechVocab',
         description: 'Live German/Bavarian technical transcription and FSRS flashcard generator',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#ffffff',
+        background_color: '#ffffff',
         display: 'standalone',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

@@ -48,35 +48,44 @@ export const ContextCaptureModal: React.FC<ContextCaptureModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h3 className="text-base font-bold text-white">
-            {isGenerating ? 'Translating in Context...' : 'Create FSRS Cloze Flashcard'}
+    <div
+      className="fixed inset-0 z-50 bg-[#0B1221]/40 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-lg font-extrabold text-[#0B1221]">
+            {isGenerating ? 'Translating in context...' : 'Save FSRS flashcard'}
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg"
+            className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {isGenerating ? (
-          <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-300">
-            <Loader2 className="w-8 h-8 text-blue-400 animate-spin" />
-            <p className="text-sm">Running offline neural translation & Cloze builder...</p>
+          <div className="py-10 flex flex-col items-center justify-center gap-3 text-[#526077]">
+            <Loader2 className="w-7 h-7 text-[#2563EB] animate-spin" />
+            <p className="text-sm font-medium">Translating word & building Cloze card...</p>
           </div>
         ) : (
           pendingCloze && (
             <div className="space-y-4">
               {/* Target Word & Audio */}
-              <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <div>
-                  <span className="text-xs text-slate-400 uppercase">Selected Term</span>
-                  <p className="text-lg font-bold text-blue-400">
+              <div className="flex items-center justify-between bg-[#F4F6F9] p-4 rounded-2xl">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                    Selected term
+                  </span>
+                  <p className="text-lg font-display font-bold text-[#0B1221] mt-0.5">
                     {pendingCloze.targetWord}{' '}
-                    <span className="text-slate-300 font-normal">
+                    <span className="text-[#2563EB] font-semibold">
                       → {pendingCloze.translatedWord}
                     </span>
                   </p>
@@ -84,57 +93,57 @@ export const ContextCaptureModal: React.FC<ContextCaptureModalProps> = ({
                 <button
                   type="button"
                   onClick={() => ttsService.speakGerman(pendingCloze.targetWord)}
-                  className="p-2.5 bg-blue-600/20 text-blue-300 hover:bg-blue-600 hover:text-white rounded-lg transition"
+                  className="w-10 h-10 rounded-full bg-white hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center shadow-sm transition shrink-0 cursor-pointer"
                   title="Pronounce word"
                 >
-                  <Volume2 className="w-5 h-5" />
+                  <Volume2 className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Editable Front (Cloze) */}
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Front (German Cloze Context)
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#526077]">
+                  Front (German Cloze context)
                 </label>
                 <input
                   type="text"
                   value={frontCloze}
                   onChange={(e) => setFrontCloze(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-sm text-[#0B1221] focus:outline-none transition"
                 />
               </div>
 
               {/* Editable Back */}
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Back (Word & Translation)
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#526077]">
+                  Back (Word & translation)
                 </label>
                 <input
                   type="text"
                   value={backAnswer}
                   onChange={(e) => setBackAnswer(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-emerald-300 font-medium focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-sm text-[#0D9488] font-semibold focus:outline-none transition"
                 />
               </div>
 
               {/* Full Translated Sentence Reference */}
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Full English Context
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#526077]">
+                  Full English sentence
                 </label>
                 <input
                   type="text"
                   value={translatedSentence}
                   onChange={(e) => setTranslatedSentence(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-xs text-[#526077] focus:outline-none transition"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800"
+                  className="px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] text-sm font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -142,10 +151,10 @@ export const ContextCaptureModal: React.FC<ContextCaptureModalProps> = ({
                   type="button"
                   onClick={handleConfirmSave}
                   disabled={isSaving}
-                  className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow transition"
+                  className="inline-flex items-center gap-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-5 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  Save to FSRS Deck
+                  <span>Save to deck</span>
                 </button>
               </div>
             </div>

@@ -3,7 +3,7 @@ import {
   Mic,
   Square,
   Trash2,
-  PlusCircle,
+  Plus,
   Radio,
   SlidersHorizontal,
   Check,
@@ -89,7 +89,6 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
       setAudioLevel(0);
       onLiveSpeechResult('', false);
     } else {
-      // Save any typed keys before starting
       setStoredSonioxKey(sonioxKey);
       setStoredSonioxModel(sonioxModel);
       setStoredCourseTopic(courseTopic);
@@ -143,326 +142,349 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
     );
   };
 
+  const activeEngineLabel = sonioxKey
+    ? `Soniox Real-Time (${sonioxModel})`
+    : groqKey
+    ? 'Groq Whisper Large v3'
+    : 'Built-in German Speech';
+
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {roomMode !== 'student' && (
-            <button
-              onClick={toggleRecording}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition shadow ${
-                isRecording
-                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-blue-600 hover:bg-blue-500 text-white'
-              }`}
-            >
-              {isRecording ? (
-                <>
-                  <Square className="w-4 h-4 fill-current" />
-                  Stop Listening
-                </>
-              ) : (
-                <>
-                  <Mic className="w-4 h-4" />
-                  Start Live Transcribe
-                </>
-              )}
-            </button>
+    <section className="space-y-6">
+      {/* Manni Editorial Hero */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2 text-sm font-medium text-[#526077]">
+          <span>{activeEngineLabel}</span>
+          {roomMode !== 'none' && (
+            <>
+              <span className="text-[#CBD5E1]">•</span>
+              <span className="text-[#2563EB] font-semibold">
+                {roomMode === 'host' ? `Hosting Room ${roomCode}` : `Room ${roomCode}`}
+              </span>
+            </>
           )}
-
-          <button
-            type="button"
-            onClick={() => setShowSettings((prev) => !prev)}
-            className={`flex items-center gap-1.5 text-xs px-3 py-2.5 rounded-lg border transition ${
-              sonioxKey
-                ? 'bg-emerald-950/60 border-emerald-700 text-emerald-300 font-medium'
-                : 'bg-amber-950/40 border-amber-700/60 text-amber-200 hover:border-amber-600'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {sonioxKey ? `Soniox Live (${sonioxModel}): ON` : 'Configure Soniox API Key'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowRoomPanel((prev) => !prev)}
-            className={`flex items-center gap-1.5 text-xs px-3 py-2.5 rounded-lg border transition ${
-              roomMode !== 'none'
-                ? 'bg-indigo-950/60 border-indigo-700 text-indigo-200'
-                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            {roomMode === 'host'
-              ? `Hosting: ${roomCode}`
-              : roomMode === 'student'
-              ? `Joined: ${roomCode}`
-              : 'Class Room (Share Live)'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleInsertSample}
-            className="flex items-center gap-1 text-xs px-2.5 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-amber-300 border border-amber-500/20 transition"
-            title="Insert sample Bavarian + Engineering sentence"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            Bavarian Sample
-          </button>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 flex-wrap">
+          <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-[#0B1221] tracking-tight">
+            {isRecording ? 'Listening live' : 'Listen & capture'}
+          </h1>
 
           {isRecording && (
-            <div className="flex items-center gap-2">
-              <div className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div className="inline-flex items-center gap-2.5 bg-[#F4F6F9] px-3.5 py-1.5 rounded-full">
+              <div className="w-20 h-1.5 bg-[#DCE3EC] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emerald-400 transition-all duration-75"
+                  className="h-full bg-[#0D9488] rounded-full transition-all duration-75"
                   style={{ width: `${Math.min(100, Math.round(audioLevel * 100))}%` }}
                 />
               </div>
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-mono">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D9488]">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                {sonioxKey ? 'SONIOX RT' : groqKey ? 'WHISPER' : 'LIVE DE'}
+                LIVE DE
               </span>
             </div>
           )}
         </div>
+      </div>
+
+      {/* Manni Pill Action Rail */}
+      <div className="flex items-center gap-2.5 flex-wrap">
+        {roomMode !== 'student' && (
+          <button
+            type="button"
+            onClick={toggleRecording}
+            className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-semibold text-sm transition cursor-pointer ${
+              isRecording
+                ? 'bg-[#BE123C] hover:bg-[#9F1239] text-white'
+                : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+            }`}
+          >
+            {isRecording ? (
+              <>
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>Stop listening</span>
+              </>
+            ) : (
+              <>
+                <Mic className="w-4 h-4" />
+                <span>Start transcribe</span>
+              </>
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowSettings((prev) => !prev)}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+            showSettings
+              ? 'bg-[#0B1221] text-white'
+              : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              sonioxKey ? 'bg-[#0D9488]' : 'bg-amber-500'
+            }`}
+          />
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span>{sonioxKey ? 'Soniox active' : 'API settings'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowRoomPanel((prev) => !prev)}
+          className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+            showRoomPanel || roomMode !== 'none'
+              ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+              : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>
+            {roomMode === 'host'
+              ? `Room ${roomCode}`
+              : roomMode === 'student'
+              ? `Joined ${roomCode}`
+              : 'Class room'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleInsertSample}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4 text-[#2563EB]" />
+          <span>Bavarian sample</span>
+        </button>
 
         {hasTranscript && (
           <button
+            type="button"
             onClick={onClearTranscript}
-            className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-rose-900 transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] font-semibold text-sm transition cursor-pointer ml-auto"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            Clear
+            <Trash2 className="w-4 h-4" />
+            <span>Clear</span>
           </button>
         )}
       </div>
 
-      {/* Live Classmate Room Panel: 1 Host Stream -> Unlimited Students for $0 */}
+      {/* Expandable Live Class Room Card */}
       {showRoomPanel && (
-        <div className="bg-indigo-950/25 border border-indigo-800/60 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div className="bg-[#F4F6F9] rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-indigo-400" />
-              <span className="font-semibold text-white">
-                Share Live Transcript & Translations with Classmates (1 Stream → All Students)
-              </span>
+            <div>
+              <h2 className="font-display font-bold text-[#0B1221] text-base">
+                Live Lecture Room
+              </h2>
+              <p className="text-xs text-[#526077] mt-0.5">
+                1 Soniox stream on your tablet broadcasts live German & English subtitles to all
+                classmates for $0 extra.
+              </p>
             </div>
             {roomMode !== 'none' && (
               <button
                 type="button"
                 onClick={onLeaveRoom}
-                className="text-rose-400 hover:text-rose-300 underline"
+                className="text-xs font-semibold text-[#BE123C] hover:underline cursor-pointer"
               >
-                Leave Room
+                Leave room
               </button>
             )}
           </div>
 
           {roomMode === 'none' && (
-            <div className="space-y-2 pt-1">
-              <p className="text-slate-400">
-                <strong>How it works:</strong> You click <strong>Host New Lecture Room</strong> and
-                share the link with your classmates. Only your tablet runs Soniox; every German
-                sentence + English translation appears live on their phones/tablets for $0 extra.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onStartHostingRoom}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs transition cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Host new room</span>
+              </button>
+              <span className="text-xs text-[#7C8BA1] font-medium">or join with code</span>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (joinCodeInput.trim()) onJoinRoom(joinCodeInput.trim().toUpperCase());
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="BAV42"
+                  maxLength={8}
+                  className="bg-white border border-[#E2E8F0] rounded-full px-4 py-2 text-xs text-[#0B1221] font-mono font-bold uppercase w-32 focus:outline-none focus:border-[#2563EB]"
+                />
                 <button
-                  type="button"
-                  onClick={onStartHostingRoom}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3 py-1.5 rounded-lg transition"
+                  type="submit"
+                  disabled={!joinCodeInput.trim()}
+                  className="px-4 py-2 rounded-full bg-[#0B1221] hover:bg-[#1E293B] disabled:opacity-40 text-white text-xs font-semibold transition cursor-pointer"
                 >
-                  Host New Lecture Room
+                  Join
                 </button>
-                <span className="text-slate-500">or</span>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (joinCodeInput.trim()) onJoinRoom(joinCodeInput.trim().toUpperCase());
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                    placeholder="Enter Room Code (e.g. BAV42)"
-                    maxLength={8}
-                    className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono uppercase w-44 focus:outline-none focus:border-indigo-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!joinCodeInput.trim()}
-                    className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-1.5 rounded-lg font-medium transition"
-                  >
-                    Join Room
-                  </button>
-                </form>
-              </div>
+              </form>
             </div>
           )}
 
           {roomMode === 'host' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-indigo-800/50 rounded-lg p-2.5">
+            <div className="bg-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-slate-400">Room Code for classmates: </span>
-                <span className="font-mono font-bold text-sm text-indigo-300 ml-1">
+                <span className="text-xs font-medium text-[#526077]">Classmate room code</span>
+                <div className="font-mono font-extrabold text-xl text-[#0B1221] tracking-wider mt-0.5">
                   {roomCode}
-                </span>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Send the link below to your WhatsApp/Telegram class group. They don't need an API
-                  key!
-                </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleCopyRoomLink}
-                className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-medium transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
-                {copiedLink ? 'Link Copied!' : 'Copy Classmate Link'}
+                <span>{copiedLink ? 'Link copied!' : 'Copy classmate link'}</span>
               </button>
             </div>
           )}
 
           {roomMode === 'student' && (
-            <div className="flex items-center justify-between bg-slate-950/80 border border-emerald-800/50 rounded-lg p-2.5">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isRoomConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                  }`}
-                />
-                <span className="text-slate-200">
-                  Watching Live Lecture Room{' '}
-                  <strong className="font-mono text-indigo-300">{roomCode}</strong>{' '}
-                  {isRoomConnected
-                    ? '(Connected — Live German sentences & English translations appear below)'
-                    : '(Connecting...)'}
-                </span>
-              </div>
+            <div className="bg-white rounded-2xl p-4 flex items-center gap-2.5 text-xs">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  isRoomConnected ? 'bg-[#0D9488] animate-pulse' : 'bg-amber-500'
+                }`}
+              />
+              <span className="text-[#0B1221] font-medium">
+                Watching Room <strong className="font-mono">{roomCode}</strong> —{' '}
+                {isRoomConnected
+                  ? 'Connected. Live German & English sentences will appear below.'
+                  : 'Connecting to room...'}
+              </span>
             </div>
           )}
         </div>
       )}
 
-      {/* Soniox Real-Time WebSocket + Bavarian Context Settings */}
+      {/* Expandable Soniox & Bavarian Settings Card */}
       {showSettings && (
         <form
           onSubmit={handleSaveSettings}
-          className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-3 text-xs"
+          className="bg-[#F4F6F9] rounded-3xl p-5 sm:p-6 space-y-4 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-            <span className="font-semibold text-emerald-300">
-              Soniox Real-Time Bavarian & Technical German WebSocket Setup
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-[#0B1221] text-base">
+                Soniox Real-Time & Bavarian Setup
+              </h2>
+              <p className="text-xs text-[#526077] mt-0.5">
+                Keys stay strictly in your device's local storage.
+              </p>
+            </div>
             <a
               href="https://console.soniox.com"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 underline"
+              className="inline-flex items-center gap-1 text-[#2563EB] hover:underline font-semibold"
             >
-              Get Soniox API Key at console.soniox.com
-              <ExternalLink className="w-3 h-3" />
+              <span>console.soniox.com</span>
+              <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="sm:col-span-2 space-y-1">
-              <label className="block text-slate-300 font-medium">
-                1. Soniox API Key (streams live German + instant English translation):
-              </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2 space-y-1.5">
+              <label className="block font-semibold text-[#526077]">Soniox API key</label>
               <input
                 type="password"
                 value={sonioxKey}
                 onChange={(e) => setSonioxKey(e.target.value)}
-                placeholder="Paste your Soniox API key here..."
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 font-mono focus:outline-none focus:border-emerald-500"
+                placeholder="Paste your Soniox API key..."
+                className="w-full bg-white border border-[#E2E8F0] rounded-2xl px-4 py-2.5 text-sm text-[#0B1221] font-mono focus:outline-none focus:border-[#2563EB]"
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-slate-300 font-medium">Soniox Real-Time Model:</label>
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-[#526077]">Real-time model</label>
               <select
                 value={sonioxModel}
                 onChange={(e) => setSonioxModel(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full bg-white border border-[#E2E8F0] rounded-2xl px-3.5 py-2.5 text-sm text-[#0B1221] focus:outline-none focus:border-[#2563EB]"
               >
-                <option value="stt-rt-preview">stt-rt-preview (Recommended)</option>
-                <option value="stt-rt-v6">stt-rt-v6 (Latest v6)</option>
+                <option value="stt-rt-preview">stt-rt-preview</option>
+                <option value="stt-rt-v6">stt-rt-v6 (Latest)</option>
                 <option value="stt-rt-v4">stt-rt-v4</option>
                 <option value="stt-rt-v3">stt-rt-v3</option>
               </select>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-slate-400">
-              2. Lecture Subject & Bavarian/Technical Context Terms (sent to Soniox{' '}
-              <code>context.terms</code>):
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#526077]">
+              Course subject & Bavarian/technical terms
             </label>
             <input
               type="text"
               value={courseTopic}
               onChange={(e) => setCourseTopic(e.target.value)}
-              placeholder="e.g., Regelungstechnik, Übertragungsfunktion, Wirkungsgrad, Halbleiter"
-              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 focus:outline-none focus:border-blue-500"
+              placeholder="Regelungstechnik, Übertragungsfunktion, Wirkungsgrad, Halbleiter"
+              className="w-full bg-white border border-[#E2E8F0] rounded-2xl px-4 py-2.5 text-sm text-[#0B1221] focus:outline-none focus:border-[#2563EB]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-slate-400">
-              3. Optional Groq API Key (used by <code>Llama-3.3-70B</code> when you tap a word to
-              build FSRS Cloze cards):
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#526077]">
+              Optional Groq API key (for Llama-3.3-70B flashcard context)
             </label>
             <input
               type="password"
               value={groqKey}
               onChange={(e) => setGroqKey(e.target.value)}
-              placeholder="gsk_... (Optional)"
-              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+              placeholder="gsk_... (optional)"
+              className="w-full bg-white border border-[#E2E8F0] rounded-2xl px-4 py-2.5 text-sm text-[#0B1221] font-mono focus:outline-none focus:border-[#2563EB]"
             />
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-slate-500">
-              Keys are stored only in your browser's localStorage (never exposed to GitHub or
-              students).
-            </span>
+          <div className="flex justify-end pt-1">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-semibold transition"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
-              {savedNotice ? 'Saved!' : 'Save Soniox Settings'}
+              <span>{savedNotice ? 'Saved!' : 'Save settings'}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Manual sentence entry */}
-      <form onSubmit={handleManualAdd} className="flex gap-2">
+      {/* Clean Cool-Alabaster Manual Input Pill Bar */}
+      <form
+        onSubmit={handleManualAdd}
+        className="flex items-center gap-2 bg-[#F4F6F9] rounded-full p-1.5 pl-5"
+      >
         <input
           type="text"
           value={manualInput}
           onChange={(e) => setManualInput(e.target.value)}
-          placeholder="Or paste/type a German or Bavarian sentence here (e.g., Die Regelungstechnik ist fei stabil.)..."
-          className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+          placeholder="Type or paste a German or Bavarian sentence..."
+          className="flex-1 bg-transparent text-sm text-[#0B1221] placeholder-[#7C8BA1] focus:outline-none"
         />
         <button
           type="submit"
           disabled={!manualInput.trim()}
-          className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 px-3 py-2 rounded-lg text-sm font-medium transition"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0B1221] hover:bg-[#1E293B] disabled:opacity-30 text-white text-xs font-semibold transition cursor-pointer shrink-0"
         >
-          <PlusCircle className="w-4 h-4" />
-          Add
+          <Plus className="w-3.5 h-3.5" />
+          <span>Add</span>
         </button>
       </form>
 
       {micError && (
-        <div className="bg-rose-950/60 border border-rose-800 text-rose-200 px-3 py-2 rounded-lg text-xs">
+        <div className="bg-[#FEE2E2] text-[#BE123C] px-4 py-3 rounded-2xl text-xs font-medium">
           {micError}
         </div>
       )}
-    </div>
+    </section>
   );
 };

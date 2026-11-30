@@ -19,67 +19,71 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
 }) => {
   if (segments.length === 0 && !interimText) {
     return (
-      <div className="bg-slate-900/50 border border-dashed border-slate-800 rounded-xl p-10 text-center space-y-2">
-        <Sparkles className="w-8 h-8 text-slate-600 mx-auto" />
-        <p className="text-slate-300 font-medium">No live transcript yet</p>
-        <p className="text-xs text-slate-500 max-w-md mx-auto">
-          Tap <strong>Start Live Transcribe</strong> (with Soniox real-time streaming) or click{' '}
-          <strong>Bavarian Sample</strong> above. Technical terms (
-          <span className="text-blue-300">blue</span>) and Bavarian dialect (
-          <span className="text-amber-300">amber</span>) are auto-highlighted with live English
-          translations underneath every sentence.
+      <div className="bg-[#F4F6F9] rounded-3xl p-10 sm:p-12 text-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm">
+          <Sparkles className="w-5 h-5 text-[#2563EB]" />
+        </div>
+        <p className="font-display font-bold text-[#0B1221] text-base">
+          No live transcript yet
+        </p>
+        <p className="text-xs sm:text-sm text-[#526077] max-w-md mx-auto leading-relaxed">
+          Tap <strong className="text-[#0B1221]">Start transcribe</strong> or{' '}
+          <strong className="text-[#0B1221]">Bavarian sample</strong> above. Technical terms (
+          <span className="text-[#1D4ED8] font-semibold">blue</span>) and Bavarian dialect (
+          <span className="text-[#B45309] font-semibold">amber</span>) are highlighted automatically
+          with live English subtitles underneath.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-4 max-h-[65vh] overflow-y-auto">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-        <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
-          Live Dual-Language Transcript (Tap any German word for FSRS Card)
-        </span>
-        <div className="flex items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-blue-400" /> Tech Vocab
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+          Live transcript · Tap any word to save card
+        </h2>
+        <div className="flex items-center gap-3 text-[11px] font-medium text-[#526077]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Tech vocab
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-amber-400" /> Bavarian
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#D97706]" /> Bavarian
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" /> English Subtitle
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#0D9488]" /> English
           </span>
         </div>
       </div>
 
-      <div className="space-y-3">
+      <div className="bg-[#F4F6F9] rounded-3xl p-3 sm:p-4 space-y-2.5 max-h-[62vh] overflow-y-auto">
         {segments.map((segment) => (
           <div key={segment.chunkId} className="space-y-2.5">
             {segment.sentences.map((sentence) => (
               <div
                 key={sentence.sentenceId}
-                className="group flex items-start gap-2.5 p-3 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition"
+                className="flex items-start gap-3 p-4 rounded-2xl bg-white shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition"
               >
                 <button
                   type="button"
                   onClick={() => ttsService.speakGerman(sentence.rawText)}
                   title="Listen to sentence in German"
-                  className="mt-1 p-1.5 rounded-md bg-slate-800 text-slate-300 hover:text-white hover:bg-blue-600 transition shrink-0"
+                  className="mt-0.5 w-9 h-9 rounded-full bg-[#EBF0F5] hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
 
-                <div className="flex-1 space-y-2">
+                <div className="flex-1 space-y-2.5 min-w-0">
                   {/* Clickable German Sentence Tokens */}
-                  <p className="text-base leading-relaxed text-slate-100 flex flex-wrap gap-x-1.5 gap-y-1">
+                  <p className="text-[15px] sm:text-base leading-relaxed text-[#0B1221] flex flex-wrap gap-x-1 gap-y-1">
                     {sentence.words.map((word, idx) => {
                       const tokenType = classifyGermanToken(word);
                       const badgeStyle =
                         tokenType === 'bavarian'
-                          ? 'bg-amber-500/20 text-amber-200 border-amber-500/40 font-medium'
+                          ? 'bg-[#FEF3C7] text-[#B45309] font-semibold border border-[#FDE68A]'
                           : tokenType === 'tech'
-                          ? 'bg-blue-500/15 text-blue-200 border-blue-500/35 font-medium'
-                          : 'border-transparent';
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8] font-semibold border border-[#BFDBFE]'
+                          : 'border border-transparent';
 
                       return (
                         <span
@@ -89,12 +93,12 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
                           }
                           title={
                             tokenType === 'bavarian'
-                              ? 'Bavarian expression — tap to translate & normalize to Hochdeutsch'
+                              ? 'Bavarian expression — tap to translate & normalize'
                               : tokenType === 'tech'
-                              ? 'Technical vocabulary — tap to create Cloze flashcard'
+                              ? 'Technical vocabulary — tap to create flashcard'
                               : 'Tap to translate in context'
                           }
-                          className={`cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-600/30 hover:text-blue-200 active:bg-blue-600 active:text-white transition select-none border hover:border-blue-500/40 ${badgeStyle}`}
+                          className={`cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[#EBF0F5] hover:text-[#2563EB] active:bg-[#2563EB] active:text-white transition select-none ${badgeStyle}`}
                         >
                           {word}
                         </span>
@@ -102,10 +106,10 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
                     })}
                   </p>
 
-                  {/* English Translation Subtitle directly underneath the German text */}
-                  <div className="flex items-start gap-1.5 pl-2 border-l-2 border-emerald-500/60 bg-emerald-950/20 py-1 px-2 rounded-r-md">
-                    <Languages className="w-3.5 h-3.5 text-emerald-400 mt-0.5 shrink-0" />
-                    <p className="text-xs sm:text-sm text-emerald-300 font-medium leading-snug">
+                  {/* Clean Teal English Subtitle */}
+                  <div className="flex items-start gap-2 pl-3 py-1.5 pr-3 border-l-2 border-[#0D9488] bg-[#F0FDFA] rounded-r-xl">
+                    <Languages className="w-3.5 h-3.5 text-[#0D9488] mt-0.5 shrink-0" />
+                    <p className="text-xs sm:text-sm text-[#0F766E] font-medium leading-snug">
                       {sentence.translatedText || 'Translating to English...'}
                     </p>
                   </div>
@@ -117,20 +121,20 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
 
         {/* Live streaming interim speech + live translation preview */}
         {interimText && (
-          <div className="p-3 rounded-xl bg-blue-950/30 border border-blue-800/60 space-y-1.5">
-            <div className="flex items-center gap-2 text-blue-200">
-              <Radio className="w-4 h-4 text-blue-400 animate-pulse shrink-0" />
-              <p className="text-sm font-medium">{interimText} ...</p>
+          <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] space-y-1.5">
+            <div className="flex items-center gap-2 text-[#1D4ED8]">
+              <Radio className="w-4 h-4 text-[#2563EB] animate-pulse shrink-0" />
+              <p className="text-sm font-semibold">{interimText} ...</p>
             </div>
             {interimTranslation && (
-              <div className="flex items-center gap-1.5 pl-6 text-emerald-300/90">
-                <Languages className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <p className="text-xs italic">{interimTranslation} ...</p>
+              <div className="flex items-center gap-1.5 pl-6 text-[#0F766E]">
+                <Languages className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
+                <p className="text-xs font-medium italic">{interimTranslation} ...</p>
               </div>
             )}
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 };

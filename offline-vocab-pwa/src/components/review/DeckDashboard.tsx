@@ -1,6 +1,6 @@
 import React from 'react';
 import { VocabFlashcard } from '../../types/flashcard';
-import { Play, Download, Trash2, Volume2 } from 'lucide-react';
+import { Play, Download, Trash2, Volume2, BookOpen } from 'lucide-react';
 import { ttsService } from '../../services/ttsService';
 
 interface DeckDashboardProps {
@@ -38,80 +38,131 @@ export const DeckDashboard: React.FC<DeckDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* FSRS Status Card */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-lg space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-white">FSRS Spaced Repetition Deck</h2>
-            <p className="text-xs text-slate-400">
-              Scheduled locally via Free Spaced Repetition Scheduler (ts-fsrs)
-            </p>
+    <div className="space-y-8">
+      {/* Editorial Hero */}
+      <section className="space-y-5">
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium text-[#526077]">
+            FSRS spaced repetition deck
           </div>
+          <div className="flex items-baseline gap-3 flex-wrap">
+            <h1 className="text-4xl sm:text-5xl font-display font-extrabold tabular-nums text-[#0B1221] tracking-tight">
+              {dueCount} {dueCount === 1 ? 'card' : 'cards'} due
+            </h1>
+            <span className="text-sm font-medium text-[#526077] tabular-nums">
+              of {allCards.length} saved
+            </span>
+          </div>
+        </div>
+
+        {/* Pill Action Rail */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={onStartReview}
+            disabled={dueCount === 0}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#EBF0F5] disabled:text-[#7C8BA1] text-white font-semibold text-sm transition cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>
+              {dueCount > 0 ? `Study ${dueCount} due now` : 'All caught up'}
+            </span>
+          </button>
 
           {allCards.length > 0 && (
             <button
+              type="button"
               onClick={exportCSV}
-              className="flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
             </button>
           )}
         </div>
+      </section>
 
-        <div className="grid grid-cols-3 gap-3 text-center">
-          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <span className="text-2xl font-extrabold text-blue-400">{newCount}</span>
-            <p className="text-xs text-slate-400 mt-1">New</p>
-          </div>
-          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <span className="text-2xl font-extrabold text-amber-400">{learningCount}</span>
-            <p className="text-xs text-slate-400 mt-1">Learning</p>
-          </div>
-          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-            <span className="text-2xl font-extrabold text-emerald-400">{reviewCount}</span>
-            <p className="text-xs text-slate-400 mt-1">To Review</p>
+      {/* Borderless Cool-Alabaster Stat Cards (Manni Balance Cards Style) */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between min-h-[128px]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+            New
+          </span>
+          <div className="mt-3">
+            <div className="text-3xl font-display font-extrabold tabular-nums text-[#2563EB]">
+              {newCount}
+            </div>
+            <div className="text-xs text-[#7C8BA1] mt-1">Freshly captured</div>
           </div>
         </div>
 
-        <button
-          onClick={onStartReview}
-          disabled={dueCount === 0}
-          className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-semibold py-3 rounded-xl shadow transition"
-        >
-          <Play className="w-4 h-4 fill-current" />
-          {dueCount > 0 ? `Study ${dueCount} Due Card${dueCount > 1 ? 's' : ''} Now` : 'All Caught Up for Now!'}
-        </button>
-      </div>
+        <div className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between min-h-[128px]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+            Learning
+          </span>
+          <div className="mt-3">
+            <div className="text-3xl font-display font-extrabold tabular-nums text-[#D97706]">
+              {learningCount}
+            </div>
+            <div className="text-xs text-[#7C8BA1] mt-1">Short-term memory</div>
+          </div>
+        </div>
 
-      {/* Saved Cards Browser */}
-      {allCards.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 px-1">
-            All Saved Cards ({allCards.length})
-          </h3>
-          <div className="divide-y divide-slate-800 max-h-80 overflow-y-auto">
+        <div className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between min-h-[128px]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+            To review
+          </span>
+          <div className="mt-3">
+            <div className="text-3xl font-display font-extrabold tabular-nums text-[#0D9488]">
+              {reviewCount}
+            </div>
+            <div className="text-xs text-[#7C8BA1] mt-1">Long-term retention</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Saved Cards List (Manni Feed Style) */}
+      {allCards.length === 0 ? (
+        <div className="bg-[#F4F6F9] rounded-3xl p-10 text-center space-y-2.5">
+          <div className="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm">
+            <BookOpen className="w-5 h-5 text-[#2563EB]" />
+          </div>
+          <p className="font-display font-bold text-[#0B1221]">No saved cards yet</p>
+          <p className="text-xs text-[#526077] max-w-sm mx-auto">
+            Tap any word in your live German transcript to generate a Cloze flashcard and save it
+            here for offline spaced repetition.
+          </p>
+        </div>
+      ) : (
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077] px-1">
+            All saved cards ({allCards.length})
+          </h2>
+          <div className="bg-[#F4F6F9] rounded-3xl p-3 sm:p-4 space-y-2 max-h-96 overflow-y-auto">
             {allCards.map((card) => (
               <div
                 key={card.id}
-                className="py-3 px-2 flex items-center justify-between gap-3 hover:bg-slate-950/50 rounded-lg"
+                className="bg-white rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
               >
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-white">{card.backAnswer}</p>
-                  <p className="text-xs text-slate-400">{card.frontCloze}</p>
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-sm font-semibold text-[#0B1221] truncate">
+                    {card.backAnswer}
+                  </p>
+                  <p className="text-xs text-[#526077] line-clamp-1">{card.frontCloze}</p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
+                    type="button"
                     onClick={() => ttsService.speakGerman(card.originalSentence)}
-                    className="p-2 text-slate-400 hover:text-blue-400 rounded-lg"
+                    className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#2563EB] text-[#526077] hover:text-white flex items-center justify-center transition cursor-pointer"
                     title="Play German sentence"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => onDeleteCard(card.id)}
-                    className="p-2 text-slate-500 hover:text-rose-400 rounded-lg"
+                    className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#FEE2E2] text-[#7C8BA1] hover:text-[#BE123C] flex items-center justify-center transition cursor-pointer"
                     title="Delete card"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -120,7 +171,7 @@ export const DeckDashboard: React.FC<DeckDashboardProps> = ({
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
