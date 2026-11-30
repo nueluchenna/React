@@ -12,6 +12,7 @@
   "dependencies": {
     "@google/genai": "^2.21.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@vercel/analytics": "^2.0.1",
     "dexie": "^4.4.5",
     "dexie-react-hooks": "^4.4.0",
     "lucide-react": "^1.43.0",
