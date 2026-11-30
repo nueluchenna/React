@@ -29,6 +29,29 @@ export function setStoredSonioxModel(model: string): void {
   localStorage.setItem(SONIOX_MODEL_STORAGE, model.trim() || 'stt-rt-preview');
 }
 
+/**
+ * Fetches a single-use, 1-hour-capped temporary Soniox WebSocket key from /api/soniox-token
+ * so non-technical users can use Soniox without needing their own API key.
+ */
+export async function fetchTemporarySonioxKey(): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch('/api/soniox-token', {
+      method: 'POST',
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.apiKey === 'string' && data.apiKey.trim()
+      ? data.apiKey.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getStoredGroqKey(): string {
   if (typeof window === 'undefined') return '';
   return localStorage.getItem(GROQ_KEY_STORAGE) || '';

@@ -27,11 +27,11 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
           No live transcript yet
         </p>
         <p className="text-xs sm:text-sm text-[#526077] max-w-md mx-auto leading-relaxed">
-          Tap <strong className="text-[#0B1221]">Start transcribe</strong> or{' '}
-          <strong className="text-[#0B1221]">Bavarian sample</strong> above. Technical terms (
+          Tap <strong className="text-[#0B1221]">Start listening</strong> above to see live German
+          &amp; English captions. Technical terms (
           <span className="text-[#1D4ED8] font-semibold">blue</span>) and Bavarian dialect (
-          <span className="text-[#B45309] font-semibold">amber</span>) are highlighted automatically
-          with live English subtitles underneath.
+          <span className="text-[#B45309] font-semibold">amber</span>) are highlighted automatically—tap
+          any word to save a flashcard.
         </p>
       </div>
     );

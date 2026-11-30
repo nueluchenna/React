@@ -2,6 +2,7 @@ import { SonioxClient, SpeechToTextAPIResponse } from '@soniox/speech-to-text-we
 import {
   getStoredSonioxKey,
   getStoredSonioxModel,
+  fetchTemporarySonioxKey,
   getStoredGroqKey,
   getStoredCourseTopic,
   transcribeWithGroqWhisper
@@ -90,7 +91,14 @@ export class ContinuousAudioRecorder {
     const maxChunkSamples = TARGET_SAMPLE_RATE * MAX_CHUNK_DURATION_SECONDS;
     const overlapSamples = TARGET_SAMPLE_RATE * OVERLAP_DURATION_SECONDS;
 
-    const sonioxKey = getStoredSonioxKey();
+    let sonioxKey = getStoredSonioxKey();
+    if (!sonioxKey && navigator.onLine !== false) {
+      const tempKey = await fetchTemporarySonioxKey();
+      if (tempKey) {
+        sonioxKey = tempKey;
+      }
+    }
+
     const groqKey = getStoredGroqKey();
     const useSoniox = Boolean(sonioxKey && navigator.onLine !== false);
     const useGroqTurbo = Boolean(!useSoniox && groqKey && navigator.onLine !== false);
