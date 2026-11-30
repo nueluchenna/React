@@ -40,12 +40,12 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <div className="relative w-9 h-9 rounded-xl bg-[#0B1221] flex items-center justify-center transition-transform group-hover:scale-105">
             <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white" aria-hidden="true">
-              <path d="M5 5h3.3l3.7 9.6L15.7 5H19l-5.6 14h-2.8L5 5Z" />
+              <path d="M6 4.5h3v6.8l6.2-6.8h3.7l-6.6 7.1 7 7.9h-3.8l-5.5-6.4-1 1.1v5.3H6v-15Z" />
             </svg>
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2563EB] ring-2 ring-white" />
           </div>
           <span className="font-display font-extrabold text-[#0B1221] text-lg tracking-tight">
-            techvocab
+            klar
           </span>
         </button>
 

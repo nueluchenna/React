@@ -72,11 +72,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
         <div className="flex items-center gap-2.5">
           <div className="relative w-9 h-9 rounded-xl bg-[#0B1221] flex items-center justify-center">
             <svg viewBox="0 0 24 24" className="w-4 h-4 fill-white" aria-hidden="true">
-              <path d="M5 5h3.3l3.7 9.6L15.7 5H19l-5.6 14h-2.8L5 5Z" />
+              <path d="M6 4.5h3v6.8l6.2-6.8h3.7l-6.6 7.1 7 7.9h-3.8l-5.5-6.4-1 1.1v5.3H6v-15Z" />
             </svg>
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2563EB] ring-2 ring-white" />
           </div>
-          <span className="font-display font-extrabold text-lg tracking-tight">techvocab</span>
+          <span className="font-display font-extrabold text-lg tracking-tight">klar</span>
         </div>
 
         <button
@@ -101,7 +101,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
         </h1>
 
         <p className="text-base sm:text-lg text-[#526077] max-w-xl mx-auto leading-relaxed">
-          TechVocab turns live German lectures into dual-language captions and one-tap spaced
+          klar turns live German lectures into dual-language captions and one-tap spaced
           repetition flashcards, right on your tablet or phone.
         </p>
 
@@ -111,7 +111,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
             onClick={onOpenApp}
             className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm sm:text-base transition cursor-pointer"
           >
-            <span>Open TechVocab</span>
+            <span>Open klar</span>
             <ArrowRight className="w-4 h-4" />
           </button>
 
@@ -191,7 +191,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
 
       {/* Minimal Footer */}
       <footer className="border-t border-[#E6EAF0] py-8 text-center text-xs text-[#7C8BA1]">
-        techvocab · Local-first German &amp; Bavarian Lecture Captions
+        klar · Local-first German &amp; Bavarian Lecture Captions
       </footer>
     </div>
   );

@@ -31,7 +31,7 @@ export const DeckDashboard: React.FC<DeckDashboardProps> = ({
     const csvContent = 'data:text/csv;charset=utf-8,' + rows.join('\n');
     const link = document.createElement('a');
     link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `TechVocab_Export_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `klar_Export_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

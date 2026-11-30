@@ -41,8 +41,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'favicon.svg'],
       manifest: {
-        name: 'Offline German Tech Vocab',
-        short_name: 'TechVocab',
+        name: 'klar — German & Bavarian Lecture Captions',
+        short_name: 'klar',
         description: 'Live German/Bavarian technical transcription and FSRS flashcard generator',
         theme_color: '#ffffff',
         background_color: '#ffffff',
