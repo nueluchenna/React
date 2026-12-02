@@ -163,12 +163,16 @@ export const TRANSLATIONS = {
       fromLabel: 'Von',
       untilLabel: 'Bis',
       clearAway: 'Zurücksetzen',
+      shareWhatsappBtn: 'An WhatsApp',
+      exportCalendarBtn: 'Kalender (.ics)',
     },
     pulse: {
       heading: 'WG-Puls — Live-Status ohne Drama',
       subheading:
         'Waschmaschine, Einkäufe, neutrale Hinweise, Reparaturen & Ausleihen an einem Ort.',
       actingAs: 'Du handelst als',
+      shareWhatsapp: 'Per WhatsApp teilen',
+      sendListWhatsapp: 'Einkaufsliste an WhatsApp',
       timersTitle: 'Geteilte Geräte & Bad',
       washer: 'Waschmaschine',
       dryer: 'Trockner',
@@ -395,12 +399,16 @@ export const TRANSLATIONS = {
       fromLabel: 'From',
       untilLabel: 'Until',
       clearAway: 'Clear',
+      shareWhatsappBtn: 'Share to WhatsApp',
+      exportCalendarBtn: 'Calendar (.ics)',
     },
     pulse: {
       heading: 'WG Pulse — Live Flat Status, Zero Drama',
       subheading:
         'Laundry timers, restock board, neutral nudges, landlord log & kitchen share in one place.',
       actingAs: 'Acting as',
+      shareWhatsapp: 'Share to WhatsApp',
+      sendListWhatsapp: 'Send list to WhatsApp',
       timersTitle: 'Shared Resources & Bathroom',
       washer: 'Washing Machine',
       dryer: 'Dryer',

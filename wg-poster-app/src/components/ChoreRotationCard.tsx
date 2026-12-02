@@ -1,9 +1,11 @@
 import {
   ArrowLeftRight,
   CalendarOff,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Crown,
+  MessageCircle,
   Sparkles,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -15,6 +17,11 @@ import {
   type Language,
   type WgProfile,
 } from '../types'
+import {
+  buildChoreCaptainWhatsAppText,
+  downloadChoreCalendarIcs,
+  openWhatsAppShare,
+} from '../utils/companionBridge'
 
 interface ChoreRotationCardProps {
   lang: Language
@@ -165,6 +172,39 @@ export function ChoreRotationCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              openWhatsAppShare(
+                buildChoreCaptainWhatsAppText(
+                  wg,
+                  captain?.name ?? 'WG',
+                  nextUp?.name,
+                  lang === 'de' ? monthlyExtra.de : monthlyExtra.en,
+                  lang,
+                ),
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>{t.rotation.shareWhatsappBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadChoreCalendarIcs(
+                wg,
+                captain?.name ?? 'WG',
+                lang === 'de' ? monthlyExtra.de : monthlyExtra.en,
+                lang,
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-700 hover:border-stone-400"
+          >
+            <CalendarPlus className="h-3.5 w-3.5" />
+            <span>{t.rotation.exportCalendarBtn}</span>
+          </button>
           <button
             type="button"
             onClick={() => void handleSwapTurn()}

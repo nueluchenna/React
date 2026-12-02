@@ -5,6 +5,7 @@ import {
   Copy,
   Gift,
   HandHelping,
+  MessageCircle,
   Plus,
   ShoppingBasket,
   ShowerHead,
@@ -29,6 +30,12 @@ import type {
   RestockStatus,
   WgProfile,
 } from '../types'
+import {
+  buildNudgeWhatsAppText,
+  buildRestockWhatsAppText,
+  buildTimerWhatsAppText,
+  openWhatsAppShare,
+} from '../utils/companionBridge'
 
 interface WgPulseProps {
   lang: Language
@@ -318,15 +325,36 @@ export function WgPulse({
 
                 <div className="mt-4 flex flex-wrap gap-1.5">
                   {active ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        wg.id != null && void onClearTimer(wg.id, key)
-                      }
-                      className="w-full rounded-xl bg-stone-900 px-3 py-2 text-xs font-semibold text-white hover:bg-stone-800"
-                    >
-                      {t.pulse.clearBtn}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWhatsAppShare(
+                            buildTimerWhatsAppText(
+                              wg,
+                              key,
+                              active.startedBy,
+                              remainingMin,
+                              lang,
+                            ),
+                          )
+                        }
+                        title={t.pulse.shareWhatsapp}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>WhatsApp</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          wg.id != null && void onClearTimer(wg.id, key)
+                        }
+                        className="flex-1 rounded-xl bg-stone-900 px-3 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+                      >
+                        {t.pulse.clearBtn}
+                      </button>
+                    </>
                   ) : (
                     durations.map((mins) => (
                       <button
@@ -353,9 +381,29 @@ export function WgPulse({
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {/* Running Low Restock Board */}
         <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-            <ShoppingBasket className="h-4 w-4 text-[#D95D39]" />
-            <span>{t.pulse.restockTitle}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
+              <ShoppingBasket className="h-4 w-4 text-[#D95D39]" />
+              <span>{t.pulse.restockTitle}</span>
+            </div>
+            {restockItems.some((i) => i.status === 'needed') && (
+              <button
+                type="button"
+                onClick={() =>
+                  openWhatsAppShare(
+                    buildRestockWhatsAppText(
+                      wg,
+                      restockItems.filter((i) => i.status === 'needed'),
+                      lang,
+                    ),
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <MessageCircle className="h-3 w-3" />
+                <span>{t.pulse.sendListWhatsapp}</span>
+              </button>
+            )}
           </div>
 
           <div className="mt-3.5 space-y-2">
@@ -479,9 +527,28 @@ export function WgPulse({
                       className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-950"
                     >
                       <span>{lang === 'de' ? nudge.textDe : nudge.textEn}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-amber-700">
-                        {minsLeft}m
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openWhatsAppShare(
+                              buildNudgeWhatsAppText(
+                                wg,
+                                lang === 'de' ? nudge.textDe : nudge.textEn,
+                                lang,
+                              ),
+                            )
+                          }
+                          title={t.pulse.shareWhatsapp}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          <span>WA</span>
+                        </button>
+                        <span className="font-mono text-[10px] text-amber-700">
+                          {minsLeft}m
+                        </span>
+                      </div>
                     </div>
                   )
                 })}
