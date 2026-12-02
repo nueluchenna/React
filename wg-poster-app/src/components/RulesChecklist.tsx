@@ -17,7 +17,11 @@ import {
   getCopy,
   getFrequencyLabel,
 } from '../i18n'
-import type { NewRuleInput, RuleUpdatePatch } from '../lib/wgStore'
+import type {
+  NewRuleInput,
+  RuleUpdatePatch,
+  WgUpdatePatch,
+} from '../lib/wgStore'
 import type {
   Language,
   RuleCategory,
@@ -27,6 +31,7 @@ import type {
   WgRule,
 } from '../types'
 import { CATEGORY_META } from '../utils/categoryMeta'
+import { ChoreRotationCard } from './ChoreRotationCard'
 import { PdfImportModal } from './PdfImportModal'
 
 interface RulesChecklistProps {
@@ -38,6 +43,7 @@ interface RulesChecklistProps {
   onUpdateRule: (ruleId: number, patch: RuleUpdatePatch) => Promise<void>
   onDeleteRule: (ruleId: number) => Promise<void>
   onResetCompleted: (wgId: number) => Promise<void>
+  onUpdateWg: (wgId: number, patch: WgUpdatePatch) => Promise<void>
   onOpenPosterForRoom: (room: RuleCategory | 'all') => void
 }
 
@@ -50,6 +56,7 @@ export function RulesChecklist({
   onUpdateRule,
   onDeleteRule,
   onResetCompleted,
+  onUpdateWg,
   onOpenPosterForRoom,
 }: RulesChecklistProps) {
   const t = getCopy(lang)
@@ -231,6 +238,9 @@ export function RulesChecklist({
           </button>
         </div>
       </div>
+
+      {/* This Week's Chore Captain */}
+      <ChoreRotationCard lang={lang} wg={wg} onUpdateWg={onUpdateWg} />
 
       {/* Import Success Toast */}
       {importBanner && (

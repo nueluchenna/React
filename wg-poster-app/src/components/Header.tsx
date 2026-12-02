@@ -1,4 +1,5 @@
 import {
+  Activity,
   Building2,
   Check,
   CheckSquare,
@@ -21,6 +22,7 @@ interface HeaderProps {
   onSelectTab: (tab: AppTab) => void
   activeWg: WgProfile | undefined
   syncMode: 'supabase' | 'local'
+  pulseBadgeCount?: number
 }
 
 export function Header({
@@ -30,13 +32,25 @@ export function Header({
   onSelectTab,
   activeWg,
   syncMode,
+  pulseBadgeCount = 0,
 }: HeaderProps) {
   const t = getCopy(lang)
   const [copied, setCopied] = useState(false)
 
-  const navItems: { id: AppTab; label: string; icon: typeof CheckSquare }[] = [
+  const navItems: {
+    id: AppTab
+    label: string
+    icon: typeof CheckSquare
+    badge?: number
+  }[] = [
     { id: 'rules', label: t.nav.rules, icon: CheckSquare },
     { id: 'posters', label: t.nav.posters, icon: Printer },
+    {
+      id: 'pulse',
+      label: t.nav.pulse,
+      icon: Activity,
+      badge: pulseBadgeCount > 0 ? pulseBadgeCount : undefined,
+    },
     { id: 'directory', label: t.nav.directory, icon: Building2 },
   ]
 
@@ -68,7 +82,7 @@ export function Header({
             <div className="font-display text-lg font-bold leading-tight tracking-tight text-stone-900">
               {t.appName}
             </div>
-            <div className="hidden text-xs text-stone-500 sm:block">
+            <div className="hidden text-xs text-stone-500 xl:block">
               {t.appTagline}
             </div>
           </div>
@@ -77,16 +91,16 @@ export function Header({
         {/* Primary Tabs */}
         <nav
           aria-label="Primary"
-          className="order-3 flex w-full items-center gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-xs sm:order-2 sm:w-auto"
+          className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-stone-200 bg-white p-1 shadow-xs sm:order-2 sm:w-auto"
         >
-          {navItems.map(({ id, label, icon: Icon }) => {
+          {navItems.map(({ id, label, icon: Icon, badge }) => {
             const isActive = activeTab === id
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => onSelectTab(id)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all sm:flex-initial ${
+                className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-all sm:flex-initial ${
                   isActive
                     ? 'bg-stone-900 text-white shadow-xs'
                     : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
@@ -94,12 +108,23 @@ export function Header({
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{label}</span>
+                {badge !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      isActive
+                        ? 'bg-[#D95D39] text-white'
+                        : 'bg-[#D95D39]/15 text-[#D95D39]'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
               </button>
             )
           })}
         </nav>
 
-        {/* Right Controls: Sync Mode + Shareable WG Link + DE/EN Toggle */}
+        {/* Right Controls */}
         <div className="order-2 flex items-center gap-2 sm:order-3">
           <span
             className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold lg:inline-flex ${
@@ -133,7 +158,7 @@ export function Header({
               ) : (
                 <>
                   <Link2 className="h-3.5 w-3.5 text-[#D95D39]" />
-                  <span className="max-w-[130px] truncate">{activeWg.name}</span>
+                  <span className="max-w-[120px] truncate">{activeWg.name}</span>
                 </>
               )}
             </button>

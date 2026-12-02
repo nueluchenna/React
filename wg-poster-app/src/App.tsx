@@ -4,9 +4,9 @@ import { Header } from './components/Header'
 import { PosterStudio } from './components/PosterStudio'
 import { RulesChecklist } from './components/RulesChecklist'
 import { WgDirectory } from './components/WgDirectory'
-import { BuiltByTGB } from './components/BuiltByTGB'
+import { WgPulse } from './components/WgPulse'
 import {
-  getWgCodeFromUrl,
+  getDeepLinkParams,
   setWgCodeInUrl,
   useWgData,
 } from './lib/wgStore'
@@ -28,11 +28,18 @@ function readInitialWgId(): number | null {
 }
 
 export function App() {
+  const initialDeepLink = useMemo(() => getDeepLinkParams(), [])
   const [lang, setLang] = useState<Language>(readInitialLanguage)
-  const [activeTab, setActiveTab] = useState<AppTab>('rules')
+  const [activeTab, setActiveTab] = useState<AppTab>(
+    initialDeepLink.tab ?? 'rules',
+  )
   const [activeWgId, setActiveWgId] = useState<number | null>(readInitialWgId)
-  const [urlWgCode, setUrlWgCode] = useState<string | null>(getWgCodeFromUrl)
-  const [posterRoom, setPosterRoom] = useState<RuleCategory | 'all'>('kitchen')
+  const [urlWgCode, setUrlWgCode] = useState<string | null>(
+    initialDeepLink.wgCode,
+  )
+  const [posterRoom, setPosterRoom] = useState<RuleCategory | 'all'>(
+    initialDeepLink.room ?? 'kitchen',
+  )
 
   const store = useWgData()
   const { wgs, rules: allRules, ready, mode, syncError } = store
@@ -68,6 +75,50 @@ export function App() {
         return b.createdAt - a.createdAt
       })
   }, [allRules, activeWg])
+
+  const activeTimers = useMemo(
+    () =>
+      activeWg?.id
+        ? store.pulseTimers.filter((t) => t.wgId === activeWg.id)
+        : [],
+    [store.pulseTimers, activeWg],
+  )
+  const activeRestock = useMemo(
+    () =>
+      activeWg?.id
+        ? store.restockItems.filter((r) => r.wgId === activeWg.id)
+        : [],
+    [store.restockItems, activeWg],
+  )
+  const activeNudges = useMemo(
+    () =>
+      activeWg?.id
+        ? store.pulseNudges.filter((n) => n.wgId === activeWg.id)
+        : [],
+    [store.pulseNudges, activeWg],
+  )
+  const activeIssues = useMemo(
+    () =>
+      activeWg?.id
+        ? store.maintenanceIssues.filter((i) => i.wgId === activeWg.id)
+        : [],
+    [store.maintenanceIssues, activeWg],
+  )
+  const activeBorrowShare = useMemo(
+    () =>
+      activeWg?.id
+        ? store.borrowShareItems.filter((b) => b.wgId === activeWg.id)
+        : [],
+    [store.borrowShareItems, activeWg],
+  )
+
+  const pulseBadgeCount = useMemo(() => {
+    const neededRestock = activeRestock.filter(
+      (r) => r.status === 'needed',
+    ).length
+    const openIssues = activeIssues.filter((i) => i.status === 'open').length
+    return neededRestock + openIssues + activeTimers.length
+  }, [activeRestock, activeIssues, activeTimers])
 
   const ruleCountByWg = useMemo(() => {
     const counts: Record<number, number> = {}
@@ -107,6 +158,7 @@ export function App() {
         onSelectTab={setActiveTab}
         activeWg={activeWg}
         syncMode={mode}
+        pulseBadgeCount={pulseBadgeCount}
       />
 
       {syncError && (
@@ -138,12 +190,33 @@ export function App() {
             lang={lang}
             wg={activeWg}
             rules={activeWgRules}
+            onUpdateWg={store.updateWg}
             onAddRule={store.addRule}
             onAddRulesBulk={store.addRulesBulk}
             onUpdateRule={store.updateRule}
             onDeleteRule={store.deleteRule}
             onResetCompleted={store.resetCompletedRules}
             onOpenPosterForRoom={handleOpenPosterForRoom}
+          />
+        ) : activeTab === 'pulse' ? (
+          <WgPulse
+            lang={lang}
+            wg={activeWg}
+            timers={activeTimers}
+            restockItems={activeRestock}
+            nudges={activeNudges}
+            issues={activeIssues}
+            borrowShareItems={activeBorrowShare}
+            onSetTimer={store.setPulseTimer}
+            onClearTimer={store.clearPulseTimer}
+            onUpdateRestock={store.updateRestockItem}
+            onAddRestock={store.addRestockItem}
+            onAddNudge={store.addPulseNudge}
+            onAddIssue={store.addMaintenanceIssue}
+            onUpdateIssueStatus={store.updateMaintenanceStatus}
+            onDeleteIssue={store.deleteMaintenanceIssue}
+            onAddBorrowShare={store.addBorrowShareItem}
+            onDeleteBorrowShare={store.deleteBorrowShareItem}
           />
         ) : (
           <PosterStudio
@@ -152,11 +225,11 @@ export function App() {
             wg={activeWg}
             rules={activeWgRules}
             initialRoom={posterRoom}
+            onAddRulesBulk={store.addRulesBulk}
+            onUpdateWg={store.updateWg}
           />
         )}
       </main>
-
-      <BuiltByTGB />
     </div>
   )
 }

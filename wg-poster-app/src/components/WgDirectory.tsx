@@ -2,7 +2,9 @@ import {
   ArrowRight,
   Building2,
   Check,
+  Globe,
   KeyRound,
+  Lock,
   MapPin,
   Plus,
   Search,
@@ -12,7 +14,7 @@ import {
 import { useMemo, useState, type FormEvent } from 'react'
 import { getCopy } from '../i18n'
 import type { CreateWgInput } from '../lib/wgStore'
-import type { Language, WgProfile } from '../types'
+import { isMemberAwayToday, type Language, type WgProfile } from '../types'
 
 interface WgDirectoryProps {
   lang: Language
@@ -47,12 +49,24 @@ export function WgDirectory({
   const [query, setQuery] = useState('')
   const [showCreate, setShowCreate] = useState(false)
 
-  // New WG form state
+  // Private Invite Code + PIN Lookup
+  const [inviteLookup, setInviteLookup] = useState('')
+  const [pinInput, setPinInput] = useState('')
+  const [lookupError, setLookupError] = useState<string | null>(null)
+  const [pinPromptWg, setPinPromptWg] = useState<WgProfile | null>(null)
+
+  // New WG form state (default private!)
   const [name, setName] = useState('')
   const [city, setCity] = useState('')
   const [district, setDistrict] = useState('')
   const [membersInput, setMembersInput] = useState('')
+  const [pinCode, setPinCode] = useState('')
+  const [isPublic, setIsPublic] = useState(false)
   const [description, setDescription] = useState('')
+  const [wifiSsid, setWifiSsid] = useState('')
+  const [wifiPassword, setWifiPassword] = useState('')
+  const [rundfunkNumber, setRundfunkNumber] = useState('')
+  const [landlordContact, setLandlordContact] = useState('')
 
   const filteredWgs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -61,20 +75,65 @@ export function WgDirectory({
       (wg) =>
         wg.name.toLowerCase().includes(q) ||
         wg.city.toLowerCase().includes(q) ||
-        wg.district.toLowerCase().includes(q) ||
-        wg.inviteCode.toLowerCase().includes(q),
+        wg.district.toLowerCase().includes(q),
     )
   }, [wgs, query])
 
   const joinedWgs = filteredWgs.filter((wg) => wg.joined)
-  const discoverWgs = filteredWgs.filter((wg) => !wg.joined)
+  // Discover ONLY lists public WGs!
+  const discoverWgs = filteredWgs.filter((wg) => !wg.joined && wg.isPublic)
 
   async function handleJoinAndOpen(wg: WgProfile) {
     if (wg.id == null) return
+    if (!wg.joined && wg.pinCode) {
+      setPinPromptWg(wg)
+      setPinInput('')
+      setLookupError(null)
+      return
+    }
     if (!wg.joined) {
       await onSetWgJoined(wg.id, true)
     }
     onSelectWg(wg.id)
+  }
+
+  async function handleInviteLookup(e: FormEvent) {
+    e.preventDefault()
+    setLookupError(null)
+    const code = inviteLookup.trim().toUpperCase()
+    if (!code) return
+    const match = wgs.find((w) => w.inviteCode.toUpperCase() === code)
+    if (!match || match.id == null) {
+      setLookupError(t.directory.inviteNotFound)
+      return
+    }
+    if (match.pinCode && match.pinCode !== pinInput.trim()) {
+      setPinPromptWg(match)
+      if (pinInput.trim()) {
+        setLookupError(t.directory.wrongPin)
+      }
+      return
+    }
+    await onSetWgJoined(match.id, true)
+    setInviteLookup('')
+    setPinInput('')
+    setPinPromptWg(null)
+    onSelectWg(match.id)
+  }
+
+  async function handleConfirmPin(e: FormEvent) {
+    e.preventDefault()
+    if (!pinPromptWg?.id) return
+    if (pinPromptWg.pinCode && pinPromptWg.pinCode !== pinInput.trim()) {
+      setLookupError(t.directory.wrongPin)
+      return
+    }
+    await onSetWgJoined(pinPromptWg.id, true)
+    const targetId = pinPromptWg.id
+    setPinPromptWg(null)
+    setPinInput('')
+    setLookupError(null)
+    onSelectWg(targetId)
   }
 
   async function handleLeave(wg: WgProfile) {
@@ -86,17 +145,34 @@ export function WgDirectory({
     e.preventDefault()
     if (!name.trim() || !city.trim()) return
 
-    const members = membersInput
+    const memberNames = membersInput
       .split(',')
       .map((m) => m.trim())
       .filter(Boolean)
+
+    const members = (memberNames.length > 0 ? memberNames : ['Du']).map(
+      (mName, idx) => ({
+        id: `m-${Date.now()}-${idx}`,
+        name: mName,
+      }),
+    )
+
+    const cleanPin = pinCode.replace(/\D/g, '').slice(0, 4)
 
     const id = await onCreateWg({
       name: name.trim(),
       city: city.trim(),
       district: district.trim() || 'Zentrum',
       inviteCode: generateInviteCode(name),
-      members: members.length > 0 ? members : ['Du'],
+      isPublic,
+      pinCode: cleanPin.length === 4 ? cleanPin : undefined,
+      members,
+      flatInfo: {
+        wifiSsid: wifiSsid.trim() || undefined,
+        wifiPassword: wifiPassword.trim() || undefined,
+        rundfunkNumber: rundfunkNumber.trim() || undefined,
+        landlordContact: landlordContact.trim() || undefined,
+      },
       description:
         description.trim() ||
         (lang === 'de'
@@ -108,7 +184,13 @@ export function WgDirectory({
     setCity('')
     setDistrict('')
     setMembersInput('')
+    setPinCode('')
+    setIsPublic(false)
     setDescription('')
+    setWifiSsid('')
+    setWifiPassword('')
+    setRundfunkNumber('')
+    setLandlordContact('')
     setShowCreate(false)
     if (id != null) {
       onSelectWg(id)
@@ -178,21 +260,48 @@ export function WgDirectory({
             <span className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 font-medium">
               {rulesCount} {t.directory.rulesLabel}
             </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                wg.isPublic
+                  ? 'bg-sky-50 text-sky-800'
+                  : 'bg-amber-50 text-amber-900'
+              }`}
+            >
+              {wg.isPublic ? (
+                <Globe className="h-3 w-3" />
+              ) : (
+                <Lock className="h-3 w-3" />
+              )}
+              {wg.isPublic ? t.directory.publicBadge : t.directory.privateBadge}
+            </span>
+            {wg.pinCode && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700">
+                <KeyRound className="h-3 w-3 text-[#D95D39]" />
+                {t.directory.pinProtected}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1 rounded-lg border border-dashed border-stone-300 bg-[#FAF8F5] px-2.5 py-1 font-mono text-[11px] font-semibold text-stone-700">
-              <KeyRound className="h-3 w-3 text-[#D95D39]" />
               {wg.inviteCode}
             </span>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {wg.members.map((member) => (
-              <span
-                key={member}
-                className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-xs text-stone-600"
-              >
-                {member}
-              </span>
-            ))}
+            {wg.members.map((member) => {
+              const away = isMemberAwayToday(member)
+              return (
+                <span
+                  key={member.id}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                    away
+                      ? 'border-amber-200 bg-amber-50 text-amber-800'
+                      : 'border-stone-200 bg-white text-stone-600'
+                  }`}
+                >
+                  {member.name}
+                  {away ? ` (${t.rotation.awayBadge})` : ''}
+                </span>
+              )
+            })}
           </div>
         </div>
 
@@ -201,7 +310,7 @@ export function WgDirectory({
             <>
               <button
                 type="button"
-                onClick={() => handleJoinAndOpen(wg)}
+                onClick={() => void handleJoinAndOpen(wg)}
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800"
               >
                 <span>{t.directory.openBtn}</span>
@@ -210,7 +319,7 @@ export function WgDirectory({
               {!isActive && (
                 <button
                   type="button"
-                  onClick={() => handleLeave(wg)}
+                  onClick={() => void handleLeave(wg)}
                   className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium text-stone-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                 >
                   {t.directory.leaveBtn}
@@ -220,7 +329,7 @@ export function WgDirectory({
           ) : (
             <button
               type="button"
-              onClick={() => handleJoinAndOpen(wg)}
+              onClick={() => void handleJoinAndOpen(wg)}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D95D39] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#c14f2d]"
             >
               <Plus className="h-4 w-4" />
@@ -253,6 +362,96 @@ export function WgDirectory({
           <span>{t.directory.createBtn}</span>
         </button>
       </div>
+
+      {/* Private Invite Code Lookup */}
+      <form
+        onSubmit={handleInviteLookup}
+        className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
+      >
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
+          <KeyRound className="h-3.5 w-3.5 text-[#D95D39]" />
+          <span>{t.directory.inviteLookupTitle}</span>
+        </div>
+        <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+          <input
+            type="text"
+            value={inviteLookup}
+            onChange={(e) => {
+              setInviteLookup(e.target.value)
+              setLookupError(null)
+            }}
+            placeholder={t.directory.inviteLookupPlaceholder}
+            className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm uppercase text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+          />
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+            placeholder={t.directory.pinPlaceholder}
+            className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none sm:w-52"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-[#D95D39] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#c14f2d]"
+          >
+            {t.directory.inviteLookupBtn}
+          </button>
+        </div>
+        {lookupError && (
+          <p className="mt-2 text-xs font-medium text-red-600">{lookupError}</p>
+        )}
+      </form>
+
+      {/* PIN Modal for protected WG */}
+      {pinPromptWg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmPin}
+            className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 shadow-xl"
+          >
+            <h2 className="font-display text-xl font-bold text-stone-900">
+              {pinPromptWg.name}
+            </h2>
+            <p className="mt-1 text-xs text-stone-500">
+              {t.directory.pinPlaceholder}
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              autoFocus
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              className="mt-4 w-full rounded-xl border border-stone-300 bg-[#FAF8F5] px-4 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+            />
+            {lookupError && (
+              <p className="mt-2 text-xs font-medium text-red-600">
+                {lookupError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPinPromptWg(null)
+                  setLookupError(null)
+                }}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600"
+              >
+                {t.rules.cancel}
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white"
+              >
+                {t.directory.openBtn}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Create New WG Form */}
       {showCreate && (
@@ -302,7 +501,7 @@ export function WgDirectory({
                 className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
               />
             </div>
-            <div className="sm:col-span-1">
+            <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
                 {t.directory.membersInputLabel}
               </label>
@@ -314,7 +513,21 @@ export function WgDirectory({
                 className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+                {t.directory.pinLabel}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinCode}
+                onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="1234"
+                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
                 {t.directory.descLabel}
               </label>
@@ -325,6 +538,54 @@ export function WgDirectory({
                 placeholder={t.directory.descPlaceholder}
                 className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
               />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                  className="h-4 w-4 accent-stone-900"
+                />
+                <span>{t.directory.publicToggleLabel}</span>
+              </label>
+            </div>
+
+            <div className="border-t border-stone-100 pt-3 sm:col-span-3">
+              <p className="mb-3 text-xs font-bold uppercase tracking-wider text-stone-500">
+                {t.directory.flatInfoHeading}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <input
+                  type="text"
+                  value={wifiSsid}
+                  onChange={(e) => setWifiSsid(e.target.value)}
+                  placeholder={t.directory.wifiSsidLabel}
+                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={wifiPassword}
+                  onChange={(e) => setWifiPassword(e.target.value)}
+                  placeholder={t.directory.wifiPassLabel}
+                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={rundfunkNumber}
+                  onChange={(e) => setRundfunkNumber(e.target.value)}
+                  placeholder={t.directory.rundfunkLabel}
+                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={landlordContact}
+                  onChange={(e) => setLandlordContact(e.target.value)}
+                  placeholder={t.directory.landlordLabel}
+                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
           </div>
           <div className="mt-5 flex justify-end gap-2">
@@ -358,7 +619,7 @@ export function WgDirectory({
       </div>
 
       {/* Results */}
-      {filteredWgs.length === 0 ? (
+      {joinedWgs.length === 0 && discoverWgs.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-dashed border-stone-300 bg-white/60 p-10 text-center text-sm text-stone-500">
           {t.directory.noMatches}
         </div>

@@ -1,9 +1,23 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { WgProfile, WgRule } from './types'
+import {
+  normalizeMembers,
+  type BorrowShareItem,
+  type MaintenanceIssue,
+  type PulseNudge,
+  type PulseTimer,
+  type RestockItem,
+  type WgProfile,
+  type WgRule,
+} from './types'
 
 class WgPosterDatabase extends Dexie {
   wgs!: EntityTable<WgProfile, 'id'>
   rules!: EntityTable<WgRule, 'id'>
+  pulseTimers!: EntityTable<PulseTimer, 'id'>
+  restockItems!: EntityTable<RestockItem, 'id'>
+  pulseNudges!: EntityTable<PulseNudge, 'id'>
+  maintenanceIssues!: EntityTable<MaintenanceIssue, 'id'>
+  borrowShareItems!: EntityTable<BorrowShareItem, 'id'>
 
   constructor() {
     super('WgKompassDB')
@@ -11,6 +25,37 @@ class WgPosterDatabase extends Dexie {
       wgs: '++id, name, city, inviteCode, joined',
       rules: '++id, wgId, category, frequency, priority, completed, createdAt',
     })
+
+    this.version(2)
+      .stores({
+        wgs: '++id, name, city, inviteCode, isPublic, joined',
+        rules: '++id, wgId, category, frequency, priority, completed, createdAt',
+        pulseTimers: '++id, wgId, resource, endsAt',
+        restockItems: '++id, wgId, name, status',
+        pulseNudges: '++id, wgId, expiresAt',
+        maintenanceIssues: '++id, wgId, status, createdAt',
+        borrowShareItems: '++id, wgId, kind, createdAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('wgs')
+          .toCollection()
+          .modify((wg: Record<string, unknown>) => {
+            wg.members = normalizeMembers(wg.members)
+            if (typeof wg.isPublic !== 'boolean') {
+              wg.isPublic = true
+            }
+            if (!wg.choreRotation) {
+              wg.choreRotation = {
+                captainIndex: 0,
+                monthlyExtraIndex: 0,
+                completedMicroIds: [],
+                completedWeekend: false,
+                completedMonthly: false,
+              }
+            }
+          })
+      })
   }
 }
 
@@ -31,7 +76,28 @@ export function ensureSeedData(): Promise<void> {
         city: 'Berlin',
         district: 'Neukölln',
         inviteCode: 'SONNE-42',
-        members: ['Hannah', 'Lukas', 'Mina', 'Tobias'],
+        isPublic: true,
+        members: [
+          { id: 'm-hannah', name: 'Hannah' },
+          { id: 'm-lukas', name: 'Lukas' },
+          { id: 'm-mina', name: 'Mina', excludedItems: ['Toilet Paper'] },
+          { id: 'm-tobias', name: 'Tobias' },
+        ],
+        flatInfo: {
+          wifiSsid: 'Sonnenallee42-5G',
+          wifiPassword: 'altbau-kaffee-42',
+          rundfunkNumber: '123 456 789',
+          landlordContact: 'Hausverwaltung Nord · service@hv-nord.example',
+        },
+        choreRotation: {
+          captainIndex: 0,
+          lastCompletedBy: 'Tobias',
+          lastCompletedAt: now - 1000 * 60 * 60 * 24 * 4,
+          monthlyExtraIndex: 1,
+          completedMicroIds: ['bio-trash'],
+          completedWeekend: false,
+          completedMonthly: false,
+        },
         description:
           '4er-Altbau-WG mit großer Wohnküche, Balkon und entspanntem Putzplan.',
         joined: true,
@@ -43,7 +109,19 @@ export function ensureSeedData(): Promise<void> {
         city: 'Hamburg',
         district: 'Sternschanze',
         inviteCode: 'SCHANZE-08',
-        members: ['Jule', 'Matteo', 'Nora'],
+        isPublic: true,
+        members: [
+          { id: 'm-jule', name: 'Jule' },
+          { id: 'm-matteo', name: 'Matteo' },
+          { id: 'm-nora', name: 'Nora' },
+        ],
+        choreRotation: {
+          captainIndex: 0,
+          monthlyExtraIndex: 0,
+          completedMicroIds: [],
+          completedWeekend: false,
+          completedMonthly: false,
+        },
         description:
           '3er-WG direkt am Schulterblatt — klare Mülltrennung & sonntags gemeinsamer Kaffee.',
         joined: false,
@@ -55,7 +133,20 @@ export function ensureSeedData(): Promise<void> {
         city: 'München',
         district: 'Glockenbachviertel',
         inviteCode: 'GLOCKE-19',
-        members: ['Felix', 'Amelie', 'Kian', 'Svenja'],
+        isPublic: true,
+        members: [
+          { id: 'm-felix', name: 'Felix' },
+          { id: 'm-amelie', name: 'Amelie' },
+          { id: 'm-kian', name: 'Kian' },
+          { id: 'm-svenja', name: 'Svenja' },
+        ],
+        choreRotation: {
+          captainIndex: 0,
+          monthlyExtraIndex: 0,
+          completedMicroIds: [],
+          completedWeekend: false,
+          completedMonthly: false,
+        },
         description:
           '4er-WG im Dachgeschoss mit Home-Office-Tagen und ruhigen Nächten unter der Woche.',
         joined: false,
@@ -65,7 +156,6 @@ export function ensureSeedData(): Promise<void> {
       if (wg1Id == null || wg2Id == null || wg3Id == null) return
 
       const seedRules: Omit<WgRule, 'id'>[] = [
-        // Sonnenallee 42 WG
         {
           wgId: wg1Id,
           title: 'Spülmaschine direkt einräumen — kein Geschirr über Nacht in der Spüle',
@@ -184,8 +274,6 @@ export function ensureSeedData(): Promise<void> {
           sourceFile: 'WG-Regeln-Sonnenallee.pdf',
           createdAt: now - 4000,
         },
-
-        // Schanzen-WG
         {
           wgId: wg2Id,
           title: 'Siebträger-Kaffeemaschine nach jedem Bezug kurz durchspülen',
@@ -213,8 +301,6 @@ export function ensureSeedData(): Promise<void> {
           completed: false,
           createdAt: now - 2500,
         },
-
-        // Glockenbach Loft
         {
           wgId: wg3Id,
           title: 'Home-Office-Ruhe Mo–Fr 9:00–17:00 Uhr bei geschlossener Zimmertür',
@@ -236,6 +322,50 @@ export function ensureSeedData(): Promise<void> {
       ]
 
       await db.rules.bulkAdd(seedRules)
+
+      // Seed WG Pulse items for Sonnenallee 42 WG
+      await db.restockItems.bulkAdd([
+        { wgId: wg1Id, name: 'Spülmittel / Dish Soap', status: 'needed', updatedAt: now - 3000 },
+        { wgId: wg1Id, name: 'Biomüll-Tüten / Bio Bags', status: 'claimed', claimedBy: 'Lukas', updatedAt: now - 2000 },
+        { wgId: wg1Id, name: 'Klopapier / Toilet Paper', status: 'stocked', updatedAt: now - 1000 },
+        { wgId: wg1Id, name: 'Schwämme / Sponges', status: 'stocked', updatedAt: now - 1000 },
+        { wgId: wg1Id, name: 'Küchenrolle / Paper Towels', status: 'needed', updatedAt: now - 1500 },
+      ])
+
+      await db.maintenanceIssues.bulkAdd([
+        {
+          wgId: wg1Id,
+          title: 'Küchenspüle tropft leicht am Siphon / Kitchen sink trap drips slightly',
+          status: 'reported',
+          reportedBy: 'Hannah',
+          createdAt: now - 1000 * 60 * 60 * 30,
+          updatedAt: now - 1000 * 60 * 60 * 12,
+        },
+        {
+          wgId: wg1Id,
+          title: 'Glühbirne im Flur flackert (E27) / Hallway bulb flickering',
+          status: 'open',
+          createdAt: now - 1000 * 60 * 60 * 5,
+          updatedAt: now - 1000 * 60 * 60 * 5,
+        },
+      ])
+
+      await db.borrowShareItems.bulkAdd([
+        {
+          wgId: wg1Id,
+          kind: 'free',
+          text: 'Halber Bananenkuchen auf dem Küchentisch — greift zu!',
+          author: 'Mina',
+          createdAt: now - 1000 * 60 * 45,
+        },
+        {
+          wgId: wg1Id,
+          kind: 'borrow',
+          text: 'Hat jemand kurz eine Zwiebel oder Backpapier?',
+          author: 'Tobias',
+          createdAt: now - 1000 * 60 * 15,
+        },
+      ])
     })()
   }
   return seedPromise

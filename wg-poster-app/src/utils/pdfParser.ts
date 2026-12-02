@@ -1,4 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist'
+﻿import * as pdfjsLib from 'pdfjs-dist'
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type {
   Language,
@@ -294,4 +294,180 @@ Quiet Hours & Guests:
 
 Living Room & Hallway:
 - Leave shoes on the entryway rack and vacuum the hallway once a week.`,
+}
+
+interface ComplaintRuleTemplate {
+  id: string
+  pattern: RegExp
+  titleDe: string
+  titleEn: string
+  detailsDe?: string
+  detailsEn?: string
+  category: RuleCategory
+  frequency: RuleFrequency
+  priority: RulePriority
+}
+
+const WHATSAPP_COMPLAINT_TEMPLATES: ComplaintRuleTemplate[] = [
+  {
+    id: 'sink-strainer',
+    pattern: /\b(sieb|spülbecken|abfluss.*küche|essensreste|strainer|food\s*scraps|clogged\s*sink)\b/i,
+    titleDe: 'Spülbecken-Sieb immer einsetzen und Essensreste direkt in den Biomüll werfen',
+    titleEn: 'Always keep the sink strainer in place and scrape food scraps into the bio bin',
+    category: 'kitchen',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'bio-trash',
+    pattern: /\b(biomüll|biomuell|fruchtfliegen|stinkt|kompost|bio\s*trash|bio\s*bin|fruit\s*flies)\b/i,
+    titleDe: 'Biomüll alle 48 Stunden runterbringen — keine Plastiktüten verwenden',
+    titleEn: 'Empty bio-trash every 48 hours — strictly no plastic bags',
+    category: 'trash',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'mop-rags',
+    pattern: /\b(wischlappen|putzlappen|lappen|mopp|mop\s*rag|cleaning\s*cloth)\b/i,
+    titleDe: 'Wischlappen nach dem Putzen ausschütteln, ausspülen und regelmäßig tauschen',
+    titleEn: 'Shake out, rinse, and regularly swap bathroom/kitchen mop rags',
+    category: 'bathroom',
+    frequency: 'weekly',
+    priority: 'normal',
+  },
+  {
+    id: 'shower-squeegee',
+    pattern: /\b(abziehen|duschwand|glaswand|kalk|schimmel|haare.*dusche|squeegee|shower\s*glass|mold|hair.*drain)\b/i,
+    titleDe: 'Nach dem Duschen Glaswand abziehen, Haare entfernen und 5 Min. Stoßlüften',
+    titleEn: 'Squeegee shower glass, clear drain hair, and ventilate 5 min after showering',
+    category: 'bathroom',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'heater-window',
+    pattern: /\b(heizung|stufe\s*5|kipp|stoßlüften|stosslueften|fenster\s*offen|heater|radiator|window\s*open)\b/i,
+    titleDe: 'Fenster auf = Heizung auf 0! Kurz Stoßlüften statt Dauer-Kipp',
+    titleEn: 'Window open = Heater on 0! Shock-ventilate briefly instead of leaving tilted',
+    category: 'general',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'laundry-dryer',
+    pattern: /\b(waschmaschine|trockner|flusensieb|wassertank|wäsche|waschmittel|washer|dryer|lint\s*filter|laundry)\b/i,
+    titleDe: 'Wäsche zeitnah ausräumen, Flusensieb & Wassertank nach dem Trockner leeren',
+    titleEn: 'Unload laundry promptly and empty the dryer lint filter & water tank after use',
+    category: 'bathroom',
+    frequency: 'as_needed',
+    priority: 'high',
+  },
+  {
+    id: 'quiet-hours',
+    pattern: /\b(laut|musik|nachtruhe|schlafen|ruhezeit|ruhestörung|noise|loud|quiet\s*hours|sleeping)\b/i,
+    titleDe: 'Nachtruhe unter der Woche ab 22:30 Uhr beachten und Rücksicht nehmen',
+    titleEn: 'Respect weeknight quiet hours starting at 22:30',
+    category: 'quiet',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'door-security',
+    pattern: /\b(haustür|wohnungstür|abschließen|abgeschlossen|tür\s*offen|front\s*door|lock\s*the\s*door|unlocked)\b/i,
+    titleDe: 'Wohnungstür abends und beim Verlassen immer sauber schließen bzw. abschließen',
+    titleEn: 'Always close and lock the front door at night and when leaving',
+    category: 'general',
+    frequency: 'daily',
+    priority: 'high',
+  },
+  {
+    id: 'fridge-defrost',
+    pattern: /\b(auftauen|kühlschrank.*tropft|abgelaufen|tupper|defrost|fridge|expired|containers)\b/i,
+    titleDe: 'Lebensmittel auf einem Teller auftauen und den Kühlschrank regelmäßig ausmisten',
+    titleEn: 'Place a plate under defrosting food and clear expired items from the fridge weekly',
+    category: 'kitchen',
+    frequency: 'weekly',
+    priority: 'normal',
+  },
+  {
+    id: 'dishes-sink',
+    pattern: /\b(spülmaschine|geschirr|töpfe|pfanne|spüle\s*voll|dishwasher|dirty\s*dishes|sink\s*full)\b/i,
+    titleDe: 'Geschirr direkt in die Spülmaschine räumen — keine Berge über Nacht in der Spüle',
+    titleEn: 'Load dishes straight into the dishwasher — no overnight sink piles',
+    category: 'kitchen',
+    frequency: 'daily',
+    priority: 'high',
+  },
+]
+
+const WA_PREFIX_REGEX =
+  /^(?:\[?\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]?\s*[-–]?\s*[^:]{1,40}:\s*)/i
+
+const WA_NOISE_REGEX =
+  /(<medien ausgeschlossen>|<media omitted>|datei angehängt|image omitted|video omitted|sticker omitted|audio omitted|ende-zu-ende-verschlüsselt|end-to-end encrypted|hat die gruppe|changed the subject|added you)/i
+
+export function parseWhatsAppChatToRules(
+  rawChat: string,
+  lang: Language,
+): ParsedRuleDraft[] {
+  const cleanedMessages = rawChat
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !WA_NOISE_REGEX.test(line))
+    .map((line) => line.replace(WA_PREFIX_REGEX, '').trim())
+    .filter((msg) => msg.length >= 12)
+
+  const combinedText = cleanedMessages.join('\n')
+  const drafts: ParsedRuleDraft[] = []
+  const matchedTemplateIds = new Set<string>()
+
+  // 1. Detect recurring real-world complaint topics -> clean positive rules
+  for (const tpl of WHATSAPP_COMPLAINT_TEMPLATES) {
+    if (tpl.pattern.test(combinedText) && !matchedTemplateIds.has(tpl.id)) {
+      matchedTemplateIds.add(tpl.id)
+      drafts.push({
+        tempId: `wa-tpl-${tpl.id}`,
+        title: lang === 'de' ? tpl.titleDe : tpl.titleEn,
+        details: lang === 'de' ? tpl.detailsDe : tpl.detailsEn,
+        category: tpl.category,
+        frequency: tpl.frequency,
+        priority: tpl.priority,
+        selected: true,
+      })
+    }
+  }
+
+  // 2. Also surface any explicit actionable sentences that didn't hit a template
+  if (drafts.length < 3) {
+    const fallbackDrafts = parseRulesFromText(cleanedMessages.join('\n'))
+    for (const d of fallbackDrafts) {
+      if (
+        !drafts.some(
+          (existing) => existing.title.toLowerCase() === d.title.toLowerCase(),
+        )
+      ) {
+        drafts.push(d)
+      }
+    }
+  }
+
+  return drafts
+}
+
+export const SAMPLE_WHATSAPP_CHAT: Record<Language, string> = {
+  de: `14.02.26, 18:12 - Hannah: <Medien ausgeschlossen>
+14.02.26, 18:13 - Hannah: Leute, bitte wieder das Spülbecken-Sieb benutzen, sonst verstopft der Abfluss wieder mit Essensresten 😅
+14.02.26, 18:15 - Lukas: Sorry war ich!
+15.02.26, 09:40 - Mina: Der Biomüll hat schon wieder Fruchtfliegen, können wir den echt alle 2 Tage runterbringen?
+16.02.26, 20:05 - Tobias: Wer hatte die Heizung im Bad auf Stufe 5 bei offenem Fenster? Bitte Heizung auf 0 beim Stoßlüften!
+17.02.26, 22:55 - Hannah: Hey, die Waschmaschine schleudert gerade noch und das Flusensieb im Trockner war komplett voll
+18.02.26, 08:20 - Lukas: Kurzer Hinweis: Wohnungstür war heute Nacht nicht abgeschlossen und die Glaswand in der Dusche bitte kurz abziehen 🙏`,
+  en: `14.02.26, 18:12 - Hannah: <Media omitted>
+14.02.26, 18:13 - Hannah: Hey guys, please keep the sink strainer in so food scraps don't clog the drain again 😅
+14.02.26, 18:15 - Lukas: Oops my bad!
+15.02.26, 09:40 - Mina: Fruit flies in the bio trash again — can we really empty it every 48 hours?
+16.02.26, 20:05 - Tobias: Who left the bathroom heater on 5 with the window open?! Window open = heater 0 please!
+17.02.26, 22:55 - Hannah: Quick reminder: dryer lint filter was completely full and the front door was unlocked last night
+18.02.26, 08:20 - Lukas: Also please squeegee the shower glass after showering so we don't get mold 🙏`,
 }
