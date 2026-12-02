@@ -1,5 +1,5 @@
 export function BuiltByTGB({
-  hubUrl = 'https://tgbuilds.vercel.app',
+  hubUrl = 'https://tg-builds.vercel.app/',
   className = '',
 }) {
   return (

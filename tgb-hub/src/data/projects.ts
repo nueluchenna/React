@@ -22,7 +22,7 @@ export const TGB_CONFIG = {
   instagramHandle: '@tgbuilds',
   instagramUrl: 'https://instagram.com/tgbuilds',
   /** Update this once tgb-hub is deployed so <BuiltByTGB /> links right back here */
-  hubUrl: 'https://tgbuilds.vercel.app',
+  hubUrl: 'https://tg-builds.vercel.app/',
 } as const;
 
 /**
@@ -36,7 +36,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Live German and Bavarian lecture captions with instant English translation, shared lecture rooms, and tap-to-save study flashcards.',
     status: 'Live Beta',
-    liveUrl: '', // Swap in your deployed Klar URL when ready
+    liveUrl: 'https://offline-vocab-pwa.vercel.app/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'study · audio',
   },
@@ -46,7 +46,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Local-first receipt scanner and expense tracker that queues receipts offline, tracks monthly budgets, and keeps your data on your device.',
     status: 'Live Beta',
-    liveUrl: '', // Swap in your deployed Manni URL when ready
+    liveUrl: 'https://local-budget-app-silk.vercel.app/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'finance · local',
   },
