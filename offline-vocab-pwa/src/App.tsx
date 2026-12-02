@@ -9,6 +9,7 @@ import { InteractiveTranscript } from './components/transcribe/InteractiveTransc
 import { ContextCaptureModal } from './components/transcribe/ContextCaptureModal';
 import { DeckDashboard } from './components/review/DeckDashboard';
 import { FlashcardPlayer } from './components/review/FlashcardPlayer';
+import { BuiltByTGB } from './components/BuiltByTGB';
 import { TranscriptSegment } from './types/flashcard';
 import { translateSingleText } from './services/translationService';
 import {
@@ -262,6 +263,8 @@ export function App() {
           />
         )}
       </main>
+
+      <BuiltByTGB className="pb-24 md:pb-8" />
 
       {/* Manni-Style Flat Mobile Bottom Navigation */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-6 py-2 flex items-center justify-around">

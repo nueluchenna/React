@@ -4,6 +4,7 @@ import { Header } from './components/Header'
 import { PosterStudio } from './components/PosterStudio'
 import { RulesChecklist } from './components/RulesChecklist'
 import { WgDirectory } from './components/WgDirectory'
+import { BuiltByTGB } from './components/BuiltByTGB'
 import {
   getWgCodeFromUrl,
   setWgCodeInUrl,
@@ -154,6 +155,8 @@ export function App() {
           />
         )}
       </main>
+
+      <BuiltByTGB />
     </div>
   )
 }

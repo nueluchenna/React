@@ -3,6 +3,7 @@ import BlockCardList from "../components/blockCardList";
 import ClassCardList from "../components/classCardList";
 import BuildingHeader from "../components/buildingHeader";
 import Header from "../components/header.jsx";
+import { BuiltByTGB } from "../components/BuiltByTGB.jsx";
 
 const ALLOWED_BUILDINGS = ["A", "B", "C", "D", "E", "I", "J", "K", "L"];
 
@@ -83,24 +84,27 @@ const HomePage = ({ rooms = [] }) => {
   }, [rooms, selectedBuilding]);
 
   return (
-    <div className="bg-white min-h-screen relative">
-      {!selectedBuilding ? (
-        <>
-          <Header title="Find a room" />
-          <BlockCardList
-            buildings={availableBuildings}
-            onBuildingSelect={setSelectedBuilding}
-          />
-        </>
-      ) : (
-        <>
-          <BuildingHeader
-            title={`${selectedBuilding.name} Building`}
-            onBack={() => setSelectedBuilding(null)}
-          />
-          <ClassCardList rooms={roomsForSelectedBuilding} />
-        </>
-      )}
+    <div className="bg-white min-h-screen relative flex flex-col">
+      <div className="flex-1">
+        {!selectedBuilding ? (
+          <>
+            <Header title="Find a room" />
+            <BlockCardList
+              buildings={availableBuildings}
+              onBuildingSelect={setSelectedBuilding}
+            />
+          </>
+        ) : (
+          <>
+            <BuildingHeader
+              title={`${selectedBuilding.name} Building`}
+              onBack={() => setSelectedBuilding(null)}
+            />
+            <ClassCardList rooms={roomsForSelectedBuilding} />
+          </>
+        )}
+      </div>
+      <BuiltByTGB />
     </div>
   );
 };

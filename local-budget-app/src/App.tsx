@@ -37,6 +37,7 @@ import { SettingsView } from './components/SettingsView';
 import { ManualEntryModal } from './components/ManualEntryModal';
 import { TransactionDetailModal } from './components/TransactionDetailModal';
 import { CameraCaptureModal } from './components/CameraCaptureModal';
+import { BuiltByTGB } from './components/BuiltByTGB';
 
 type NavTab = 'feed' | 'analytics' | 'queue' | 'settings';
 
@@ -430,6 +431,8 @@ export default function App() {
           />
         )}
       </main>
+
+      <BuiltByTGB className="pb-24 md:pb-8" />
 
       {/* Mobile Add / Scan Bottom Sheet */}
       {showAddActionMenu && (
