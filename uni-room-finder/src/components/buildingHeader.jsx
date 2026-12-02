@@ -1,38 +1,101 @@
 import React from 'react';
 
-// Icons
 const ArrowLeftIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-zinc-900">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
   </svg>
 );
 
-const CalendarIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-zinc-600">
-    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
-  </svg>
-);
-
-const BuildingHeader = ({ title, onBack }) => {
+const BuildingHeader = ({
+  title,
+  onBack,
+  totalCount = 0,
+  freeCount = 0,
+  roomFilter = 'all',
+  onRoomFilterChange,
+}) => {
   return (
-    <div className="sticky top-0 z-50 w-full h-16 bg-gray-100 px-2 flex items-center justify-between shadow-sm">
-      
-      {/* Back Button */}
-      <button onClick={onBack} className="w-12 h-12 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors">
+    <section className="space-y-5">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
+      >
         <ArrowLeftIcon />
+        <span>All Buildings</span>
       </button>
 
-      {/* Title (E Building, etc.) */}
-      <h1 className="flex-1 text-left px-2 text-zinc-900 text-xl font-bold font-rubik leading-7">
-        {title}
-      </h1>
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium text-[#526077]">
+          Campus Building · Live Schedule
+        </p>
+        <h1 className="text-3xl sm:text-4xl font-display font-extrabold text-[#0B1221] tracking-tight">
+          {title}
+        </h1>
+      </div>
 
-      {/* Right Icon */}
-      <button className="w-12 h-12 opacity-40 flex items-center justify-center">
-        <CalendarIcon />
-      </button>
+      {/* Pill Filter Rail */}
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <button
+          type="button"
+          onClick={() => onRoomFilterChange('all')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition cursor-pointer tabular-nums ${
+            roomFilter === 'all'
+              ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+              : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+          }`}
+        >
+          <span>All Rooms</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+              roomFilter === 'all'
+                ? 'bg-white/20 text-white'
+                : 'bg-white text-[#526077]'
+            }`}
+          >
+            {totalCount}
+          </span>
+        </button>
 
-    </div>
+        <button
+          type="button"
+          onClick={() => onRoomFilterChange('free')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition cursor-pointer tabular-nums ${
+            roomFilter === 'free'
+              ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+              : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full ${
+              roomFilter === 'free' ? 'bg-white' : 'bg-[#0D9488]'
+            }`}
+          />
+          <span>Free Now</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+              roomFilter === 'free'
+                ? 'bg-white/20 text-white'
+                : 'bg-[#F0FDFA] text-[#0F766E]'
+            }`}
+          >
+            {freeCount}
+          </span>
+        </button>
+      </div>
+    </section>
   );
 };
 

@@ -1,0 +1,11 @@
+---
+description: Enforce the Manni Design System across all UI components, pages, modals, and styles.
+globs: "**/*.{tsx,jsx,css,html}"
+alwaysApply: true
+---
+
+Before creating, editing, or reviewing any UI file:
+1. Read `DESIGN_SYSTEM.md` at the repository root in full.
+2. Strictly follow the Manni Design System tokens (`#FFFFFF` canvas, `#F4F6F9` borderless `rounded-3xl` cards, `#EBF0F5` secondary pills, `#2563EB` primary cobalt pills, `#0B1221` navy ink, `#526077` muted text, `#0D9488` positive teal, `#BE123C`/`#FEE2E2` danger).
+3. Use `Plus Jakarta Sans` for headings (`.font-display`), `Inter` for body, `tabular-nums` for dynamic numbers, and `rounded-full` pills for all buttons and status chips.
+4. Never use dark backgrounds (`bg-slate-950`), boxy `rounded-md` buttons, or heavy borders around `#F4F6F9` cards unless explicitly requested.

@@ -1,35 +1,41 @@
 import React from 'react';
-import ClassCard from './base-components/classCard'; 
+import ClassCard from './base-components/classCard';
 
-// 1. We now accept 'rooms' as a prop from HomePage!
 const ClassCardList = ({ rooms }) => {
-  
-  // 2. We removed the useState and useEffect. 
-  // No more fetching happens here; it's handled higher up in the app.
-
-  // 3. Fallback UI if there are no rooms to show
   if (!rooms || rooms.length === 0) {
     return (
-      <div className="flex justify-center items-center h-40">
-        <p className="text-zinc-500 font-rubik">No rooms found for this building.</p>
+      <div className="bg-[#F4F6F9] rounded-3xl p-8 text-center">
+        <p className="text-sm font-medium text-[#526077]">
+          No rooms match the current filter in this building.
+        </p>
       </div>
     );
   }
 
-  // 4. We keep your exact same visual structure and map over the passed-in rooms
   return (
-    <div className="flex flex-col gap-5 p-4 pb-20"> 
-      {rooms.map((room) => (
-        <ClassCard 
-          key={room.id} 
-          roomNumber={room.roomNumber}
-          capacity={room.capacity}
-          status={room.status}
-          timeInfo={room.timeInfo}
-          image={room.image} 
-        />
-      ))}
-    </div>
+    <section className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+          Classrooms
+        </h2>
+        <span className="text-xs font-medium text-[#7C8BA1] tabular-nums">
+          {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+        </span>
+      </div>
+
+      <div className="bg-[#F4F6F9] rounded-3xl p-3 sm:p-4 space-y-2.5">
+        {rooms.map((room) => (
+          <ClassCard
+            key={room.id || room.roomNumber}
+            roomNumber={room.roomNumber}
+            capacity={room.capacity}
+            status={room.status}
+            timeInfo={room.timeInfo}
+            image={room.image}
+          />
+        ))}
+      </div>
+    </section>
   );
 };
 
