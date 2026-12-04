@@ -13,7 +13,8 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  Clock
+  Clock,
+  Sun
 } from 'lucide-react';
 import { ContinuousAudioRecorder } from '../../services/audioRecorder';
 import {
@@ -48,6 +49,8 @@ interface LiveRecorderBarProps {
   onStartHostingRoom: () => void;
   onJoinRoom: (code: string) => void;
   onLeaveRoom: () => void;
+  onRecordingChange?: (recording: boolean) => void;
+  isWakeLockActive?: boolean;
 }
 
 export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
@@ -61,7 +64,9 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   isRoomConnected,
   onStartHostingRoom,
   onJoinRoom,
-  onLeaveRoom
+  onLeaveRoom,
+  onRecordingChange,
+  isWakeLockActive
 }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -113,6 +118,10 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
 
     return () => clearInterval(timer);
   }, [isRecording, onLiveSpeechResult]);
+
+  useEffect(() => {
+    onRecordingChange?.(isRecording);
+  }, [isRecording, onRecordingChange]);
 
   useEffect(() => {
     return () => {
@@ -221,6 +230,14 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
                 <Clock className="w-3.5 h-3.5 text-[#526077]" />
                 {formatTimer(elapsedSeconds)} / 60:00
               </span>
+              {isWakeLockActive && (
+                <span
+                  title="Screen will stay awake while listening"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D9488]"
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                </span>
+              )}
               <Radio className="w-3.5 h-3.5 text-[#0D9488] animate-pulse" />
             </div>
           )}

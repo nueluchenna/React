@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Mic, BookOpen } from 'lucide-react';
 import { useAIWorker } from './hooks/useAIWorker';
 import { useFSRSDeck } from './hooks/useFSRSDeck';
+import { useWakeLock } from './hooks/useWakeLock';
 import { Header } from './components/layout/Header';
 import { ModelDownloadBar } from './components/layout/ModelDownloadBar';
 import { LiveRecorderBar } from './components/transcribe/LiveRecorderBar';
@@ -24,6 +25,7 @@ export function App() {
   const [manualSegments, setManualSegments] = useState<TranscriptSegment[]>([]);
   const [interimSpeech, setInterimSpeech] = useState('');
   const [interimTranslation, setInterimTranslation] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
 
   // Live Lecture Room state (Host 1 stream -> Many Students free)
   const [roomMode, setRoomMode] = useState<'none' | 'host' | 'student'>('none');
@@ -62,6 +64,14 @@ export function App() {
   } = useFSRSDeck();
 
   const combinedSegments = [...transcriptSegments, ...manualSegments];
+
+  // Keep the screen awake automatically while live transcription, room watching, or translation is active
+  const isWakeLockActive = useWakeLock(
+    isRecording ||
+      (roomMode === 'student' && isRoomConnected) ||
+      isGeneratingCloze ||
+      Boolean(interimSpeech)
+  );
 
   const updateSentenceTranslation = useCallback(
     (chunkId: string, sentenceId: string, translatedText: string) => {
@@ -232,6 +242,8 @@ export function App() {
               onStartHostingRoom={handleStartHostingRoom}
               onJoinRoom={handleJoinRoom}
               onLeaveRoom={handleLeaveRoom}
+              onRecordingChange={setIsRecording}
+              isWakeLockActive={isWakeLockActive}
             />
 
             <InteractiveTranscript
