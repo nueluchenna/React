@@ -19,8 +19,8 @@ export interface ProjectItem {
 export const TGB_CONFIG = {
   brandShort: 'TGB',
   brandFull: 'TG Builds',
-  instagramHandle: '@tgbuilds',
-  instagramUrl: 'https://instagram.com/tgbuilds',
+  instagramHandle: '@tg.builds_',
+  instagramUrl: 'https://instagram.com/tg.builds_',
   /** Update this once tgb-hub is deployed so <BuiltByTGB /> links right back here */
   hubUrl: 'https://tg-builds.vercel.app/',
 } as const;
