@@ -6,6 +6,8 @@ const DEFAULT_USER_LIMIT_SECONDS = 10800; // 180 mins/day per signed-in user
 const DEFAULT_IP_LIMIT_SECONDS = 18000; // 5 hrs/day per shared IP (campus Wi-Fi friendly)
 const DEFAULT_GUEST_POOL_RATIO = 0.7; // Guests use first 70%; final 30% reserved for signed-in users
 const TTL_SECONDS = 60 * 60 * 24; // 24h auto-expiry
+const MAX_MINTS_PER_15M = 10; // Anti-bot token mint rate limit per guest/IP
+const HEARTBEAT_COOLDOWN_SECONDS = 45; // Prevents heartbeat flood DoS against global pool
 
 export function getQuotaConfig() {
   const globalLimitSeconds =
@@ -25,6 +27,40 @@ export function getQuotaConfig() {
     ipLimitSeconds:
       Number(process.env.DAILY_IP_LIMIT_SECONDS) || DEFAULT_IP_LIMIT_SECONDS
   };
+}
+
+/**
+ * Blocks cross-origin abuse from third-party websites or headless curl scripts.
+ */
+export function verifySameOrigin(req) {
+  const host = String(req.headers?.host || '').toLowerCase();
+  const origin = String(req.headers?.origin || '').toLowerCase();
+  const referer = String(req.headers?.referer || '').toLowerCase();
+
+  // Allow local dev
+  if (host.startsWith('localhost:') || host.startsWith('127.0.0.1:')) {
+    return true;
+  }
+
+  const checkUrlMatchesHost = (urlStr) => {
+    if (!urlStr) return false;
+    try {
+      const parsed = new URL(urlStr);
+      return parsed.host.toLowerCase() === host;
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin) {
+    return checkUrlMatchesHost(origin);
+  }
+  if (referer) {
+    return checkUrlMatchesHost(referer);
+  }
+
+  // Reject requests with neither Origin nor Referer in production
+  return false;
 }
 
 function getRedisCredentials() {
@@ -73,10 +109,6 @@ function parseCookies(cookieHeader = '') {
   return cookies;
 }
 
-/**
- * Verifies a Supabase Auth access token (if sent in Authorization: Bearer <jwt>)
- * to identify a signed-in user for the 180m/day + 30% reserved priority pool tier.
- */
 export async function verifySignedInUser(req) {
   const authHeader = String(req.headers?.authorization || '');
   if (!authHeader.startsWith('Bearer ')) return null;
@@ -139,6 +171,33 @@ export function getOrCreateGuestIdentity(req, res) {
     .slice(0, 20);
 
   return { guestId, ipHash };
+}
+
+/**
+ * Rate-limits token minting (max 10 tokens per 15 mins per identity)
+ * to prevent automated scripts from looping /api/soniox-token.
+ */
+export async function checkMintRateLimit(identity) {
+  if (!isRedisConfigured()) return true;
+  const actor = identity.userId ? `u:${identity.userId}` : `g:${identity.guestId}`;
+  const key = `ratelimit:mint:${actor}`;
+  const count = Number(await redisCommand(['INCR', key])) || 1;
+  if (count === 1) {
+    await redisCommand(['EXPIRE', key, 900]); // 15-minute window
+  }
+  return count <= MAX_MINTS_PER_15M;
+}
+
+/**
+ * Acquires a 45-second cooldown lock per identity for /api/soniox-heartbeat
+ * so a malicious client cannot flood heartbeats to exhaust the global daily pool.
+ */
+export async function acquireHeartbeatCooldown(identity) {
+  if (!isRedisConfigured()) return true;
+  const actor = identity.userId ? `u:${identity.userId}` : `g:${identity.guestId}`;
+  const key = `cooldown:hb:${actor}`;
+  const result = await redisCommand(['SET', key, '1', 'EX', HEARTBEAT_COOLDOWN_SECONDS, 'NX']);
+  return result === 'OK';
 }
 
 function buildKeys({ guestId, ipHash, userId }) {
@@ -216,7 +275,6 @@ export async function checkQuotaStatus(identity) {
     };
   }
 
-  // Guest tier: uses first 70% of daily global pool + 60 mins/day personal cap
   const [globalRaw, guestRaw, ipRaw] = await Promise.all([
     redisCommand(['GET', globalKey]),
     redisCommand(['GET', guestKey]),
@@ -348,7 +406,6 @@ export async function recordUsageChunk(identity, seconds = 60) {
     };
   }
 
-  // Guest tier increment
   const [globalUsed, guestUsed, ipUsed] = await Promise.all([
     redisCommand(['INCRBY', globalKey, safeSeconds]),
     redisCommand(['INCRBY', guestKey, safeSeconds]),

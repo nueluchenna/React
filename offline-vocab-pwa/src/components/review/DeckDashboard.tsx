@@ -24,9 +24,14 @@ export const DeckDashboard: React.FC<DeckDashboardProps> = ({
 }) => {
   const exportCSV = () => {
     if (!allCards.length) return;
+    const safeCell = (val: string) => {
+      const str = String(val || '');
+      // Prevent Excel/Sheets CSV formula injection
+      const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    };
     const rows = allCards.map(
-      (c) =>
-        `"${c.frontCloze.replace(/"/g, '""')}","${c.backAnswer.replace(/"/g, '""')}","${c.translatedSentence.replace(/"/g, '""')}"`
+      (c) => `${safeCell(c.frontCloze)},${safeCell(c.backAnswer)},${safeCell(c.translatedSentence)}`
     );
     const csvContent = 'data:text/csv;charset=utf-8,' + rows.join('\n');
     const link = document.createElement('a');
