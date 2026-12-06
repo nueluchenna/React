@@ -12,6 +12,8 @@ import {
   ChevronRight,
   AlertCircle,
   CheckCircle2,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import {
   SPENDEE_CATEGORIES,
@@ -21,6 +23,7 @@ import {
   type SpendeeCategory,
 } from '../db/db';
 import { CategoryIcon } from './CategoryIcon';
+import { LATEST_UPDATE_ID, RECENT_UPDATES } from '../data/changelog';
 
 interface TransactionFeedProps {
   transactions: Transaction[];
@@ -62,6 +65,24 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<SpendeeCategory | 'ALL'>('ALL');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
+  const [showUpdateBanner, setShowUpdateBanner] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(`manni_dismissed_${LATEST_UPDATE_ID}`) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const latestUpdate = RECENT_UPDATES[0];
+
+  const handleDismissUpdate = () => {
+    setShowUpdateBanner(false);
+    try {
+      localStorage.setItem(`manni_dismissed_${LATEST_UPDATE_ID}`, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const currentMonthPrefix = useMemo(() => new Date().toISOString().slice(0, 7), []);
 
@@ -149,6 +170,56 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
 
   return (
     <div className="space-y-10 pb-28">
+      {/* Dismissible What's New Update Banner */}
+      {showUpdateBanner && latestUpdate && (
+        <section className="rounded-3xl bg-[#F4F6F9] p-4 sm:p-5 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-white text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8]">
+                  What&apos;s new · {latestUpdate.date}
+                </span>
+                <span className="text-sm font-display font-bold text-[#0B1221]">
+                  {latestUpdate.title}
+                </span>
+              </div>
+              <p className="text-xs text-[#526077] leading-relaxed">
+                {latestUpdate.summary}
+              </p>
+              <div className="pt-1 flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Try Smart Import</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissUpdate}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-[#526077] hover:text-[#0B1221] transition cursor-pointer"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleDismissUpdate}
+            aria-label="Dismiss update notice"
+            className="w-8 h-8 rounded-full bg-white hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center shrink-0 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </section>
+      )}
+
       {/* Editorial Hero & Pill Actions */}
       <section className="space-y-6">
         <div className="space-y-1.5">
@@ -202,16 +273,6 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
           >
             <ClipboardPaste className="w-4 h-4" />
             <span>Paste</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenImport}
-            title="Import CSV, TSV, Spendee, or bank export"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Import</span>
           </button>
         </div>
       </section>
@@ -404,6 +465,14 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
               >
                 <Plus className="w-4 h-4" />
                 <span>Add first expense</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E9EEF5] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-[#2563EB]" />
+                <span>Import CSV / data</span>
               </button>
               <button
                 type="button"

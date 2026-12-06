@@ -11,7 +11,6 @@ import {
   AlertCircle,
   Upload,
   ClipboardPaste,
-  FileSpreadsheet,
   X,
   RotateCcw,
 } from 'lucide-react';
@@ -492,18 +491,6 @@ export default function App() {
             >
               <Plus className="w-4 h-4 text-[#2563EB]" />
               <span>Add manual transaction</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowAddActionMenu(false);
-                setShowImportModal(true);
-              }}
-              className="w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#0B1221] font-medium text-sm transition cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-[#2563EB]" />
-              <span>Import CSV / spreadsheet data</span>
             </button>
           </div>
         </div>

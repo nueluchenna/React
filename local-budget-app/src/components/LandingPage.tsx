@@ -8,6 +8,7 @@ import {
   Sparkles,
   FileSpreadsheet,
 } from 'lucide-react';
+import { RECENT_UPDATES } from '../data/changelog';
 
 interface LandingPageProps {
   onOpenApp: () => void;
@@ -41,8 +42,8 @@ const FEATURES = [
   },
   {
     icon: FileSpreadsheet,
-    title: 'Export anytime',
-    text: 'Download CSV or JSON backups and take your data to Excel or Google Sheets.',
+    title: 'Import & export anytime',
+    text: 'Import existing Spendee, bank, or spreadsheet CSVs in seconds, and export CSV or JSON backups anytime.',
   },
 ];
 
@@ -77,9 +78,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
 
       {/* Hero */}
       <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-14 sm:pt-24 pb-16 sm:pb-24 text-center space-y-7">
-        <span className="inline-block px-3.5 py-1 rounded-full bg-[#EBF0F5] text-xs font-semibold text-[#526077]">
-          Free personal finance & receipt tracker
-        </span>
+        <a
+          href="#recent-updates"
+          className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-semibold text-[#1D4ED8] transition"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
+          <span>New: {RECENT_UPDATES[0].title}</span>
+          <ArrowRight className="w-3 h-3" />
+        </a>
         <h1 className="text-4xl sm:text-6xl font-display font-extrabold tracking-tight leading-[1.05]">
           Snap a receipt.
           <br />
@@ -150,8 +156,59 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenApp }) => {
         </div>
       </section>
 
+      {/* Recent Updates */}
+      <section id="recent-updates" className="bg-[#F4F6F9]">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-16 sm:py-20 space-y-8">
+          <div className="text-center space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+              Changelog
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight">
+              Recent updates
+            </h2>
+            <p className="text-sm sm:text-base text-[#526077]">
+              Manni is actively improved based on real everyday use.
+            </p>
+          </div>
+
+          <div className="max-w-3xl mx-auto space-y-3">
+            {RECENT_UPDATES.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white rounded-2xl p-5 flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-5 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+              >
+                <div className="flex items-center gap-2 shrink-0 sm:w-32">
+                  <span className="text-xs font-semibold tabular-nums text-[#7C8BA1]">
+                    {item.date}
+                  </span>
+                  <span
+                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                      item.tag === 'New'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : item.tag === 'Improved'
+                        ? 'bg-[#F0FDFA] text-[#0F766E]'
+                        : 'bg-[#EBF0F5] text-[#0B1221]'
+                    }`}
+                  >
+                    {item.tag}
+                  </span>
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <h3 className="font-display font-bold text-sm sm:text-base text-[#0B1221]">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#526077] leading-relaxed">
+                    {item.summary}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Final CTA */}
-      <section className="max-w-5xl mx-auto px-5 sm:px-8 pb-16">
+      <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-16 pb-16">
         <div className="rounded-3xl bg-[#0B1221] text-white p-8 sm:p-12 text-center space-y-5">
           <h2 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight">
             Ready to see your spending clearly?
