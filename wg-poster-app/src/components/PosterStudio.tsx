@@ -151,8 +151,11 @@ export function PosterStudio({
       await onAddRulesBulk(toInsert)
     }
     setRoom(pack.room)
+    if (pack.recommendedFormat) {
+      setFormat(pack.recommendedFormat)
+    }
     setExcludedIds(new Set())
-    setCustomTitle('')
+    setCustomTitle(lang === 'de' ? pack.labelDe : pack.labelEn)
     setPackToast(
       `${lang === 'de' ? pack.labelDe : pack.labelEn}: +${toInsert.length} ${t.posters.survivalPackAdded}`,
     )
@@ -205,21 +208,22 @@ export function PosterStudio({
   }[theme]
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <section className="mx-auto max-w-6xl px-5 pt-6 pb-20 sm:px-8 sm:pt-10">
       {/* Studio Header (hidden on print) */}
       <div className="no-print flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-stone-900">
+          <p className="text-sm font-medium text-[#526077]">{wg.name}</p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#0B1221] sm:text-4xl">
             {t.posters.heading}
           </h1>
-          <p className="mt-1 text-sm text-stone-600">{t.posters.subheading}</p>
+          <p className="mt-1.5 text-sm text-[#526077]">{t.posters.subheading}</p>
         </div>
 
         <button
           type="button"
           onClick={() => window.print()}
           disabled={format !== 'welcome_sheet' && activeRules.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D95D39] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#c14f2d] disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Printer className="h-4 w-4" />
           <span>{t.posters.printBtn}</span>
@@ -227,25 +231,25 @@ export function PosterStudio({
       </div>
 
       {/* 1-Click Real WG Survival Packs Bar */}
-      <div className="no-print mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+      <div className="no-print mt-6 rounded-3xl bg-[#F4F6F9] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-            <Sparkles className="h-3.5 w-3.5 text-[#D95D39]" />
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+            <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
             <span>{t.posters.survivalPacksLabel}</span>
           </div>
           {packToast && (
-            <span className="rounded-full bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-800">
+            <span className="rounded-full bg-[#F0FDFA] px-3 py-0.5 text-xs font-semibold text-[#0F766E] tabular-nums">
               {packToast}
             </span>
           )}
         </div>
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {SURVIVAL_PACKS.map((pack) => (
             <button
               key={pack.id}
               type="button"
               onClick={() => void handleLoadSurvivalPack(pack)}
-              className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-stone-800 transition-colors hover:border-[#D95D39] hover:bg-[#D95D39]/5 hover:text-[#D95D39]"
+              className="cursor-pointer rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
             >
               + {lang === 'de' ? pack.labelDe : pack.labelEn}
             </button>
@@ -258,11 +262,11 @@ export function PosterStudio({
         {/* Left Controls Sidebar (hidden on print) */}
         <aside className="no-print space-y-5 lg:col-span-4">
           {/* Format Picker */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="rounded-3xl bg-[#F4F6F9] p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.posters.formatLabel}
             </h2>
-            <div className="mt-2.5 grid grid-cols-1 gap-2">
+            <div className="mt-3 grid grid-cols-1 gap-2">
               {(
                 [
                   'poster_a4',
@@ -275,10 +279,10 @@ export function PosterStudio({
                   key={fmt}
                   type="button"
                   onClick={() => setFormat(fmt)}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
+                  className={`flex cursor-pointer items-center justify-between rounded-full px-4 py-2.5 text-left text-sm font-semibold transition ${
                     format === fmt
-                      ? 'border-stone-900 bg-stone-900 text-white'
-                      : 'border-stone-200 bg-[#FAF8F5] text-stone-700 hover:border-stone-400'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-white text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] hover:bg-[#EBF0F5]'
                   }`}
                 >
                   <span>{t.posters.formats[fmt]}</span>
@@ -289,21 +293,21 @@ export function PosterStudio({
           </div>
 
           {/* Tone / Vibe Dial */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="rounded-3xl bg-[#F4F6F9] p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.posters.toneLabel}
             </h2>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-2">
               {(['friendly', 'ordnungsamt', 'cheeky'] as PosterTone[]).map(
                 (tn) => (
                   <button
                     key={tn}
                     type="button"
                     onClick={() => setTone(tn)}
-                    className={`rounded-xl border px-2 py-2 text-center text-xs font-semibold transition-colors ${
+                    className={`cursor-pointer rounded-full px-2 py-2 text-center text-xs font-semibold transition ${
                       tone === tn
-                        ? 'border-[#D95D39] bg-[#D95D39] text-white'
-                        : 'border-stone-200 bg-[#FAF8F5] text-stone-700 hover:border-stone-400'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-white text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] hover:bg-[#EBF0F5]'
                     }`}
                   >
                     {t.posters.tones[tn]}
@@ -312,32 +316,32 @@ export function PosterStudio({
               )}
             </div>
 
-            <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-800">
+            <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
               <input
                 type="checkbox"
                 checked={bilingualPrint}
                 onChange={(e) => setBilingualPrint(e.target.checked)}
-                className="h-4 w-4 accent-[#D95D39]"
+                className="h-4 w-4 accent-[#2563EB]"
               />
-              <Languages className="h-3.5 w-3.5 text-[#D95D39]" />
+              <Languages className="h-3.5 w-3.5 text-[#2563EB]" />
               <span>{t.posters.bilingualPrint}</span>
             </label>
           </div>
 
           {/* Room Scope (for posters/cards/stickers) */}
           {format !== 'welcome_sheet' ? (
-            <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            <div className="rounded-3xl bg-[#F4F6F9] p-5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.posters.roomLabel}
               </h2>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleRoomChange('all')}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                     room === 'all'
-                      ? 'border-stone-900 bg-stone-900 text-white'
-                      : 'border-stone-200 bg-[#FAF8F5] text-stone-700 hover:border-stone-400'
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-white text-[#0B1221] hover:bg-[#EBF0F5]'
                   }`}
                 >
                   {getCategoryLabel('all', lang)}
@@ -347,10 +351,10 @@ export function PosterStudio({
                     key={cat}
                     type="button"
                     onClick={() => handleRoomChange(cat)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                       room === cat
-                        ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-200 bg-[#FAF8F5] text-stone-700 hover:border-stone-400'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-white text-[#0B1221] hover:bg-[#EBF0F5]'
                     }`}
                   >
                     {getCategoryLabel(cat, lang)}
@@ -360,8 +364,8 @@ export function PosterStudio({
             </div>
           ) : (
             /* Quick Flat Info Editor for Welcome Sheet */
-            <div className="space-y-2.5 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            <div className="space-y-2.5 rounded-3xl bg-[#F4F6F9] p-5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.flatInfoHeading}
               </h2>
               <input
@@ -371,7 +375,7 @@ export function PosterStudio({
                   void handleUpdateFlatInfoField('wifiSsid', e.target.value)
                 }
                 placeholder={t.directory.wifiSsidLabel}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
               <input
                 type="text"
@@ -380,7 +384,7 @@ export function PosterStudio({
                   void handleUpdateFlatInfoField('wifiPassword', e.target.value)
                 }
                 placeholder={t.directory.wifiPassLabel}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
               <input
                 type="text"
@@ -392,7 +396,7 @@ export function PosterStudio({
                   )
                 }
                 placeholder={t.directory.rundfunkLabel}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
               <input
                 type="text"
@@ -404,27 +408,27 @@ export function PosterStudio({
                   )
                 }
                 placeholder={t.directory.landlordLabel}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
           )}
 
           {/* Visual Theme */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="rounded-3xl bg-[#F4F6F9] p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.posters.themeLabel}
             </h2>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-2">
               {(['bauhaus', 'warm_kitchen', 'ink_saver'] as PosterTheme[]).map(
                 (th) => (
                   <button
                     key={th}
                     type="button"
                     onClick={() => setTheme(th)}
-                    className={`rounded-xl border px-2 py-2 text-center text-xs font-semibold transition-colors ${
+                    className={`cursor-pointer rounded-full px-2 py-2 text-center text-xs font-semibold transition ${
                       theme === th
-                        ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-200 bg-[#FAF8F5] text-stone-700 hover:border-stone-400'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-white text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] hover:bg-[#EBF0F5]'
                     }`}
                   >
                     {t.posters.themes[th]}
@@ -435,8 +439,8 @@ export function PosterStudio({
           </div>
 
           {/* Customize Text & Toggles */}
-          <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="space-y-3 rounded-3xl bg-[#F4F6F9] p-5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.posters.customizeLabel}
             </h2>
             <input
@@ -444,22 +448,22 @@ export function PosterStudio({
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               placeholder={defaultHeadline}
-              className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+              className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
             />
             <input
               type="text"
               value={customSubtitle}
               onChange={(e) => setCustomSubtitle(e.target.value)}
               placeholder={subtitle}
-              className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+              className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
             />
-            <div className="space-y-2 pt-1 text-xs font-medium text-stone-700">
+            <div className="space-y-2 pt-1 text-xs font-medium text-[#0B1221]">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
                   checked={showCheckboxes}
                   onChange={(e) => setShowCheckboxes(e.target.checked)}
-                  className="h-4 w-4 accent-stone-900"
+                  className="h-4 w-4 accent-[#2563EB]"
                 />
                 <span>{t.posters.showCheckboxes}</span>
               </label>
@@ -468,7 +472,7 @@ export function PosterStudio({
                   type="checkbox"
                   checked={showBadges}
                   onChange={(e) => setShowBadges(e.target.checked)}
-                  className="h-4 w-4 accent-stone-900"
+                  className="h-4 w-4 accent-[#2563EB]"
                 />
                 <span>{t.posters.showBadges}</span>
               </label>
@@ -477,7 +481,7 @@ export function PosterStudio({
                   type="checkbox"
                   checked={showFooter}
                   onChange={(e) => setShowFooter(e.target.checked)}
-                  className="h-4 w-4 accent-stone-900"
+                  className="h-4 w-4 accent-[#2563EB]"
                 />
                 <span>{t.posters.showFooter}</span>
               </label>
@@ -485,38 +489,40 @@ export function PosterStudio({
           </div>
 
           {/* Included Rules Picker */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="rounded-3xl bg-[#F4F6F9] p-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077] tabular-nums">
                 {t.posters.includedRules} ({activeRules.length}/{roomRules.length})
               </h2>
               {excludedIds.size > 0 && (
                 <button
                   type="button"
                   onClick={() => setExcludedIds(new Set())}
-                  className="text-xs font-semibold text-[#D95D39] hover:underline"
+                  className="cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline"
                 >
                   {t.posters.selectAll}
                 </button>
               )}
             </div>
-            <div className="mt-2.5 max-h-52 space-y-1.5 overflow-y-auto pr-1">
+            <div className="mt-3 max-h-52 space-y-1.5 overflow-y-auto pr-1">
               {roomRules.map((rule) => {
                 const included = rule.id == null || !excludedIds.has(rule.id)
                 return (
                   <label
                     key={rule.id}
-                    className="flex cursor-pointer items-start gap-2 rounded-lg p-1.5 text-xs hover:bg-stone-50"
+                    className="flex cursor-pointer items-start gap-2 rounded-2xl bg-white p-2.5 text-xs shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
                   >
                     <input
                       type="checkbox"
                       checked={included}
                       onChange={() => toggleRule(rule.id)}
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-stone-900"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#2563EB]"
                     />
                     <span
                       className={
-                        included ? 'text-stone-800' : 'text-stone-400 line-through'
+                        included
+                          ? 'text-[#0B1221]'
+                          : 'text-[#7C8BA1] line-through'
                       }
                     >
                       {rule.title}

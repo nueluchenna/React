@@ -132,32 +132,32 @@ export function ChoreRotationCard({
   }
 
   return (
-    <div className="mt-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
+    <div className="mt-6 rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
       {/* Top Row: Captain + Next Up + Controls */}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D95D39]/12 text-[#D95D39]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EFF6FF] text-[#1D4ED8]">
             <Crown className="h-6 w-6" />
           </div>
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.rotation.title}
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-              <span className="font-display text-2xl font-bold text-stone-900">
+              <span className="font-display text-2xl font-extrabold text-[#0B1221]">
                 {captain?.name ?? '—'}
               </span>
               {nextUp && nextUp.id !== captain?.id && (
-                <span className="text-xs font-medium text-stone-500">
+                <span className="text-xs font-medium text-[#526077]">
                   · {t.rotation.nextUp}:{' '}
-                  <strong className="text-stone-700">{nextUp.name}</strong>
+                  <strong className="text-[#0B1221]">{nextUp.name}</strong>
                 </span>
               )}
             </div>
             {rotation.lastCompletedBy && rotation.lastCompletedAt && (
-              <p className="mt-0.5 text-[11px] text-stone-500">
+              <p className="mt-0.5 text-[11px] text-[#526077]">
                 {t.rotation.lastCompleted}{' '}
-                <strong className="text-stone-700">
+                <strong className="text-[#0B1221]">
                   {rotation.lastCompletedBy}
                 </strong>{' '}
                 (
@@ -185,7 +185,7 @@ export function ChoreRotationCard({
                 ),
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
           >
             <MessageCircle className="h-3.5 w-3.5" />
             <span>{t.rotation.shareWhatsappBtn}</span>
@@ -200,15 +200,15 @@ export function ChoreRotationCard({
                 lang,
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-700 hover:border-stone-400"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition hover:bg-[#EBF0F5]"
           >
-            <CalendarPlus className="h-3.5 w-3.5" />
+            <CalendarPlus className="h-3.5 w-3.5 text-[#2563EB]" />
             <span>{t.rotation.exportCalendarBtn}</span>
           </button>
           <button
             type="button"
             onClick={() => void handleSwapTurn()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-700 hover:border-stone-400"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition hover:bg-[#EBF0F5]"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             <span>{t.rotation.swapBtn}</span>
@@ -216,7 +216,7 @@ export function ChoreRotationCard({
           <button
             type="button"
             onClick={() => setShowAwayPanel((p) => !p)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-stone-700 hover:border-stone-400"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition hover:bg-[#EBF0F5]"
           >
             <CalendarOff className="h-3.5 w-3.5" />
             <span>{t.rotation.markAwayBtn}</span>
@@ -224,7 +224,7 @@ export function ChoreRotationCard({
           <button
             type="button"
             onClick={() => void handleCompleteWeek()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] transition hover:bg-[#CCFBF1]"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{t.rotation.completeWeekBtn}</span>
@@ -234,8 +234,8 @@ export function ChoreRotationCard({
 
       {/* Away Dates Drawer */}
       {showAwayPanel && (
-        <div className="mt-4 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4">
-          <div className="mb-2.5 text-xs font-bold uppercase tracking-wider text-stone-500">
+        <div className="mt-4 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
+          <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#526077]">
             {t.rotation.manageAwayTitle}
           </div>
           <div className="space-y-2">
@@ -244,17 +244,17 @@ export function ChoreRotationCard({
               return (
                 <div
                   key={member.id}
-                  className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2.5 text-xs"
+                  className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F4F6F9] p-3 text-xs"
                 >
-                  <span className="w-24 font-semibold text-stone-800">
+                  <span className="w-24 font-semibold text-[#0B1221]">
                     {member.name}
                     {away && (
-                      <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
+                      <span className="ml-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
                         {t.rotation.awayBadge}
                       </span>
                     )}
                   </span>
-                  <label className="flex items-center gap-1 text-stone-500">
+                  <label className="flex items-center gap-1 text-[#526077]">
                     <span>{t.rotation.fromLabel}</span>
                     <input
                       type="date"
@@ -266,10 +266,10 @@ export function ChoreRotationCard({
                           member.awayUntil ?? '',
                         )
                       }
-                      className="rounded-lg border border-stone-200 px-2 py-1 text-xs text-stone-800"
+                      className="rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs text-[#0B1221]"
                     />
                   </label>
-                  <label className="flex items-center gap-1 text-stone-500">
+                  <label className="flex items-center gap-1 text-[#526077]">
                     <span>{t.rotation.untilLabel}</span>
                     <input
                       type="date"
@@ -281,14 +281,14 @@ export function ChoreRotationCard({
                           e.target.value,
                         )
                       }
-                      className="rounded-lg border border-stone-200 px-2 py-1 text-xs text-stone-800"
+                      className="rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs text-[#0B1221]"
                     />
                   </label>
                   {(member.awayFrom || member.awayUntil) && (
                     <button
                       type="button"
                       onClick={() => void handleUpdateAway(member.id, '', '')}
-                      className="ml-auto text-[11px] font-semibold text-[#D95D39] hover:underline"
+                      className="ml-auto cursor-pointer text-[11px] font-semibold text-[#BE123C] hover:underline"
                     >
                       {t.rotation.clearAway}
                     </button>
@@ -303,11 +303,11 @@ export function ChoreRotationCard({
       {/* Duty Split Grid: Mid-Week Micro + Weekend + Monthly Extra */}
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         {/* Mid-Week Micro-Duties */}
-        <div className="rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+        <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
             {t.rotation.microDuties}
           </div>
-          <div className="mt-2 space-y-1.5">
+          <div className="mt-2.5 space-y-2">
             {MICRO_DUTIES.map((duty) => {
               const done = rotation.completedMicroIds.includes(duty.id)
               return (
@@ -315,20 +315,20 @@ export function ChoreRotationCard({
                   key={duty.id}
                   type="button"
                   onClick={() => void handleToggleMicro(duty.id)}
-                  className="flex w-full items-start gap-2 text-left text-xs"
+                  className="flex w-full cursor-pointer items-start gap-2 text-left text-xs"
                 >
                   <span
-                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
                       done
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
-                        : 'border-stone-300 bg-white'
+                        ? 'border-[#0D9488] bg-[#0D9488] text-white'
+                        : 'border-[#E2E8F0] bg-white'
                     }`}
                   >
                     {done && <Check className="h-3 w-3" />}
                   </span>
                   <span
                     className={
-                      done ? 'text-stone-400 line-through' : 'text-stone-800'
+                      done ? 'text-[#7C8BA1] line-through' : 'text-[#0B1221]'
                     }
                   >
                     {lang === 'de' ? duty.de : duty.en}
@@ -340,12 +340,12 @@ export function ChoreRotationCard({
         </div>
 
         {/* Weekend Clean */}
-        <div className="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5">
+        <div className="flex flex-col justify-between rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
               {t.rotation.weekendClean}
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-stone-700">
+            <p className="mt-2 text-xs leading-relaxed text-[#526077]">
               {lang === 'de'
                 ? 'Küche, Bad (inkl. Dusche & WC), Flur saugen/wischen — Küchen- & Badlappen getrennt waschen.'
                 : 'Kitchen, bathroom (shower & toilet), hallway vacuum/mop — wash kitchen & bath rags separately.'}
@@ -359,10 +359,10 @@ export function ChoreRotationCard({
                 completedWeekend: !rotation.completedWeekend,
               })
             }
-            className={`mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`mt-3 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
               rotation.completedWeekend
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-stone-300 bg-white text-stone-700 hover:border-stone-900'
+                ? 'bg-[#0D9488] text-white'
+                : 'bg-[#EBF0F5] text-[#0B1221] hover:bg-[#E1E8F0]'
             }`}
           >
             <Check className="h-3.5 w-3.5" />
@@ -379,13 +379,13 @@ export function ChoreRotationCard({
         </div>
 
         {/* Monthly Rotating Extra */}
-        <div className="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-[#FAF8F5] p-3.5">
+        <div className="flex flex-col justify-between rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
           <div>
-            <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              <Sparkles className="h-3 w-3 text-[#D95D39]" />
+            <div className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+              <Sparkles className="h-3 w-3 text-[#2563EB]" />
               <span>{t.rotation.monthlyExtra}</span>
             </div>
-            <p className="mt-2 font-display text-base font-bold text-stone-900">
+            <p className="mt-2 font-display text-base font-bold text-[#0B1221]">
               {lang === 'de' ? monthlyExtra.de : monthlyExtra.en}
             </p>
           </div>
@@ -397,10 +397,10 @@ export function ChoreRotationCard({
                 completedMonthly: !rotation.completedMonthly,
               })
             }
-            className={`mt-3 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`mt-3 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
               rotation.completedMonthly
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-stone-300 bg-white text-stone-700 hover:border-stone-900'
+                ? 'bg-[#0D9488] text-white'
+                : 'bg-[#EBF0F5] text-[#0B1221] hover:bg-[#E1E8F0]'
             }`}
           >
             <Check className="h-3.5 w-3.5" />

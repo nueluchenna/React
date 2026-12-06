@@ -1,5 +1,6 @@
 import { AlertCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { BuiltByTGB } from './components/BuiltByTGB'
 import { Header } from './components/Header'
 import { PosterStudio } from './components/PosterStudio'
 import { RulesChecklist } from './components/RulesChecklist'
@@ -116,9 +117,8 @@ export function App() {
     const neededRestock = activeRestock.filter(
       (r) => r.status === 'needed',
     ).length
-    const openIssues = activeIssues.filter((i) => i.status === 'open').length
-    return neededRestock + openIssues + activeTimers.length
-  }, [activeRestock, activeIssues, activeTimers])
+    return neededRestock + activeTimers.length
+  }, [activeRestock, activeTimers])
 
   const ruleCountByWg = useMemo(() => {
     const counts: Record<number, number> = {}
@@ -150,7 +150,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
+    <div className="flex min-h-screen flex-col bg-white text-[#0B1221]">
       <Header
         lang={lang}
         onToggleLang={handleToggleLang}
@@ -162,17 +162,17 @@ export function App() {
       />
 
       {syncError && (
-        <div className="no-print mx-auto mt-4 max-w-6xl px-4 sm:px-6">
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+        <div className="no-print mx-auto mt-4 w-full max-w-5xl px-5 sm:px-8">
+          <div className="flex items-center gap-2 rounded-2xl bg-[#FEE2E2] px-4 py-3 text-xs font-semibold text-[#BE123C]">
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span>Supabase sync error: {syncError}</span>
           </div>
         </div>
       )}
 
-      <main className="pb-16">
+      <main className="flex-1 pb-20 md:pb-8">
         {!ready ? (
-          <div className="mx-auto max-w-6xl px-6 py-20 text-center text-sm text-stone-500">
+          <div className="mx-auto max-w-5xl px-6 py-20 text-center text-sm text-[#526077]">
             {lang === 'de' ? 'WG-Kompass wird geladen…' : 'Loading WG-Kompass…'}
           </div>
         ) : !activeWg || activeTab === 'directory' ? (
@@ -230,6 +230,8 @@ export function App() {
           />
         )}
       </main>
+
+      <BuiltByTGB className="pb-20 md:pb-6" />
     </div>
   )
 }

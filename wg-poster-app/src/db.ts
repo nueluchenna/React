@@ -325,6 +325,7 @@ export function ensureSeedData(): Promise<void> {
 
       // Seed WG Pulse items for Sonnenallee 42 WG
       await db.restockItems.bulkAdd([
+        { wgId: wg1Id, name: 'WC-Reiniger / Toilet Cleaner', status: 'needed', updatedAt: now - 3500 },
         { wgId: wg1Id, name: 'Spülmittel / Dish Soap', status: 'needed', updatedAt: now - 3000 },
         { wgId: wg1Id, name: 'Biomüll-Tüten / Bio Bags', status: 'claimed', claimedBy: 'Lukas', updatedAt: now - 2000 },
         { wgId: wg1Id, name: 'Klopapier / Toilet Paper', status: 'stocked', updatedAt: now - 1000 },

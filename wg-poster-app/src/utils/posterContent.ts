@@ -1,5 +1,6 @@
 import type {
   Language,
+  PosterFormat,
   PosterTone,
   RuleCategory,
   RuleFrequency,
@@ -21,6 +22,7 @@ export interface SurvivalPack {
   labelDe: string
   labelEn: string
   room: RuleCategory
+  recommendedFormat?: PosterFormat
   rules: SurvivalPackRule[]
 }
 
@@ -59,6 +61,38 @@ export const SURVIVAL_PACKS: SurvivalPack[] = [
         titleEn: 'Shake hair & dust off mop rags outside before washing',
         category: 'general',
         frequency: 'weekly',
+        priority: 'normal',
+      },
+    ],
+  },
+  {
+    id: 'cleaning_cabinet',
+    labelDe: 'Putzschrank & Nachkauf-QR',
+    labelEn: 'Cleaning Cabinet & Restock QR',
+    room: 'bathroom',
+    recommendedFormat: 'card_a5',
+    rules: [
+      {
+        titleDe: 'WC-Reiniger, Spüli oder Biomüll-Tüten fast leer? QR-Code scannen & antippen',
+        titleEn: 'Running low on toilet cleaner, dish soap, or bio bags? Scan QR & tap Low',
+        detailsDe: 'Keine leeren Flaschen zurück in den Schrank stellen.',
+        detailsEn: 'Never put empty bottles back in the cabinet.',
+        category: 'bathroom',
+        frequency: 'as_needed',
+        priority: 'high',
+      },
+      {
+        titleDe: 'Küchen- und Bad-Wischlappen strikt getrennt lagern & bei 60 °C waschen',
+        titleEn: 'Keep kitchen & bathroom mop rags strictly separate & wash at 60 °C',
+        category: 'bathroom',
+        frequency: 'weekly',
+        priority: 'high',
+      },
+      {
+        titleDe: 'Wer bei Rossmann/Aldi vorbeigeht: kurz Nachkaufliste per QR checken',
+        titleEn: 'Passing Aldi or Rossmann? Quick-check the QR restock list to claim items',
+        category: 'bathroom',
+        frequency: 'as_needed',
         priority: 'normal',
       },
     ],

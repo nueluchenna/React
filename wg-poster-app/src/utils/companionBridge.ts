@@ -6,6 +6,18 @@ export function openWhatsAppShare(text: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+function currentWeekShortLabel(lang: Language): string {
+  const now = new Date()
+  const day = now.getDay()
+  const mondayOffset = day === 0 ? -6 : 1 - day
+  const monday = new Date(now)
+  monday.setDate(now.getDate() + mondayOffset)
+  return monday.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
 export function buildChoreCaptainWhatsAppText(
   wg: WgProfile,
   captainName: string,
@@ -14,28 +26,16 @@ export function buildChoreCaptainWhatsAppText(
   lang: Language,
 ): string {
   const link = buildShareableWgUrl(wg.inviteCode, { tab: 'rules' })
+  const week = currentWeekShortLabel(lang)
+  const nextDe =
+    nextUpName && nextUpName !== captainName ? ` (danach: ${nextUpName})` : ''
+  const nextEn =
+    nextUpName && nextUpName !== captainName ? ` (Next: ${nextUpName})` : ''
+
   if (lang === 'de') {
-    return [
-      `🧭 *WG-Kompass · Putzplan (${wg.name})*`,
-      `👑 Diese Woche: *${captainName}*${nextUpName && nextUpName !== captainName ? ` (danach: ${nextUpName})` : ''}`,
-      ``,
-      `• Unter der Woche: Biomüll (48h), Bad-Wischlappen, Kühlschrankboden`,
-      `• Wochenende: Küche, Bad & Flur`,
-      `• Monats-Extra: ${monthlyExtra}`,
-      ``,
-      `Live-Checkliste: ${link}`,
-    ].join('\n')
+    return `🧹 Woche ab ${week} — Kapitän*in: *${captainName}*${nextDe}. Mid-Week: Biomüll (48h) + Wischlappen · Extra: ${monthlyExtra}.\nTauschen? ${link}`
   }
-  return [
-    `🧭 *WG-Kompass · Chore Captain (${wg.name})*`,
-    `👑 This week: *${captainName}*${nextUpName && nextUpName !== captainName ? ` (next up: ${nextUpName})` : ''}`,
-    ``,
-    `• Mid-week: Bio trash (48h), swap bath mop rag, wipe fridge bottom`,
-    `• Weekend: Kitchen, bathroom & hallway`,
-    `• Monthly extra: ${monthlyExtra}`,
-    ``,
-    `Live checklist: ${link}`,
-  ].join('\n')
+  return `🧹 Week of ${week} — Captain: *${captainName}*${nextEn}. Mid-week: Bio trash (48h) + mop swap · Extra: ${monthlyExtra}.\nNeed to swap? ${link}`
 }
 
 export function buildRestockWhatsAppText(
@@ -44,57 +44,54 @@ export function buildRestockWhatsAppText(
   lang: Language,
 ): string {
   const link = buildShareableWgUrl(wg.inviteCode, { tab: 'pulse' })
-  const list = neededItems.map((i) => `• ${i.name}`).join('\n')
+  const names = neededItems
+    .map((i) => {
+      const parts = i.name.split('/').map((s) => s.trim())
+      if (parts.length === 2) return lang === 'de' ? parts[0] : parts[1]
+      return i.name
+    })
+    .join(', ')
+
   if (lang === 'de') {
-    return [
-      `🛒 *WG-Kompass · Geht zur Neige (${wg.name})*`,
-      list,
-      ``,
-      `Wer einkaufen geht, kann es hier kurz abhaken: ${link}`,
-    ].join('\n')
+    return `🛒 WG-Nachkaufliste: ${names}.\nKommt heute jemand bei Rossmann/Aldi vorbei? Hier abhaken: ${link}`
   }
-  return [
-    `🛒 *WG-Kompass · Running Low (${wg.name})*`,
-    list,
-    ``,
-    `Heading to the store? Claim it here: ${link}`,
-  ].join('\n')
+  return `🛒 WG Restock List: ${names}.\nHeading to the store? Claim it here: ${link}`
 }
 
+// Strictly name-free & <= 2 lines so nothing ever feels like calling someone out
 export function buildTimerWhatsAppText(
   wg: WgProfile,
   resource: PulseTimerKey,
-  startedBy: string,
   remainingMin: number,
   lang: Language,
 ): string {
   const link = buildShareableWgUrl(wg.inviteCode, { tab: 'pulse' })
+  const mins = Math.max(remainingMin, 5)
   if (resource === 'bathroom') {
     return lang === 'de'
-      ? `🚿 *WG-Kompass Vorwarnung (${wg.name})*\n${startedBy} duscht gleich länger (~${Math.max(remainingMin, 5)} Min.) — muss noch jemand kurz aufs Bad?\n${link}`
-      : `🚿 *WG-Kompass Heads-Up (${wg.name})*\n${startedBy} is taking a long shower (~${Math.max(remainingMin, 5)} min) — anyone need the toilet first?\n${link}`
+      ? `🚿 Bad-Vorwarnung: Lange Dusche in ca. 10 Min. (~${mins} Min.) — falls noch jemand kurz aufs Bad muss!`
+      : `🚿 Bathroom heads-up: Long shower (~${mins} mins) — last call if anyone needs the toilet!`
   }
   const labelDe = resource === 'washer' ? 'Waschmaschine' : 'Trockner'
-  const labelEn = resource === 'washer' ? 'Washing machine' : 'Dryer'
+  const labelEn = resource === 'washer' ? 'Laundry cycle' : 'Dryer cycle'
   if (remainingMin <= 0) {
     return lang === 'de'
-      ? `🧺 *WG-Kompass (${wg.name})*\n${labelDe} (${startedBy}) ist fertig & kann ausgeräumt werden.\n${link}`
-      : `🧺 *WG-Kompass (${wg.name})*\n${labelEn} (${startedBy}) is done & ready to unload.\n${link}`
+      ? `🧺 Kurzer WG-Hinweis: ${labelDe} ist fertig und bereit zum Ausräumen! (${link})`
+      : `🧺 Quick WG heads-up: ${labelEn} is done and ready to move! (${link})`
   }
   return lang === 'de'
-    ? `🧺 *WG-Kompass (${wg.name})*\n${labelDe} läuft gerade (${startedBy}, noch ca. ${remainingMin} Min.).\n${link}`
-    : `🧺 *WG-Kompass (${wg.name})*\n${labelEn} is running (${startedBy}, ~${remainingMin} min left).\n${link}`
+    ? `🧺 Kurzer WG-Hinweis: ${labelDe} läuft noch (~${mins} Min.) · Status: ${link}`
+    : `🧺 Quick WG heads-up: ${labelEn} running (~${mins} mins left) · Status: ${link}`
 }
 
+// Strictly name-free & single/two-line playful neutral alert
 export function buildNudgeWhatsAppText(
-  wg: WgProfile,
   nudgeText: string,
   lang: Language,
 ): string {
-  const link = buildShareableWgUrl(wg.inviteCode, { tab: 'pulse' })
   return lang === 'de'
-    ? `🔔 *WG-Kompass Hinweis (${wg.name})*\n${nudgeText}\n${link}`
-    : `🔔 *WG-Kompass Heads-Up (${wg.name})*\n${nudgeText}\n${link}`
+    ? `🔔 Kurzer WG-Hinweis: ${nudgeText}!`
+    : `🔔 Quick WG heads-up: ${nudgeText}!`
 }
 
 function formatIcsDateLocal(date: Date): string {
@@ -114,7 +111,11 @@ function nextWeekdayDate(targetDay: number, hour: number): Date {
 }
 
 function escapeIcsText(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+  return s
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n')
 }
 
 export function downloadChoreCalendarIcs(
@@ -126,11 +127,9 @@ export function downloadChoreCalendarIcs(
   const link = buildShareableWgUrl(wg.inviteCode, { tab: 'rules' })
   const stamp = formatIcsDateLocal(new Date())
 
-  // Event 1: Mid-Week Micro-Duties (Wednesday 18:00, 30 min)
   const midStart = nextWeekdayDate(3, 18)
   const midEnd = new Date(midStart.getTime() + 30 * 60 * 1000)
 
-  // Event 2: Weekend Clean + Monthly Extra (Sunday 11:00, 60 min)
   const sunStart = nextWeekdayDate(0, 11)
   const sunEnd = new Date(sunStart.getTime() + 60 * 60 * 1000)
 

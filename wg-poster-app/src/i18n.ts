@@ -205,6 +205,7 @@ export const TRANSLATIONS = {
       freeKind: 'Gratis in der Küche',
       borrowPlaceholder: 'z. B. Hat jemand eine Zwiebel / Bananenkuchen steht auf dem Tisch...',
       addBtn: 'Posten',
+      moreToolsToggle: 'Weitere WG-Tools (Schäden & Küche teilen)',
     },
     directory: {
       heading: 'WG-Verzeichnis',
@@ -441,6 +442,7 @@ export const TRANSLATIONS = {
       freeKind: 'Free in Kitchen',
       borrowPlaceholder: 'e.g. Anyone have an onion? / Leftover banana bread on the counter...',
       addBtn: 'Post',
+      moreToolsToggle: 'More Flat Tools (Repairs & Kitchen Share)',
     },
     directory: {
       heading: 'WG Directory',

@@ -13,16 +13,16 @@ export function BuiltByTGB({
         href={hubUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="group inline-flex items-center gap-2 rounded-full border border-stone-200/80 bg-stone-100/90 px-4 py-2 text-xs font-medium text-stone-600 transition hover:bg-stone-200/70 hover:text-stone-900"
+        className="group inline-flex items-center gap-2 rounded-full bg-[#F4F6F9] px-4 py-2 text-xs font-medium text-[#526077] transition hover:bg-[#E9EEF5] hover:text-[#0B1221]"
       >
         <span
           aria-hidden="true"
-          className="h-1.5 w-1.5 rounded-full bg-[#D95D39]"
+          className="h-1.5 w-1.5 rounded-full bg-[#2563EB]"
         />
-        <span className="font-mono font-semibold tracking-tight text-stone-900">
+        <span className="font-mono font-semibold tracking-tight text-[#0B1221]">
           built by TGB
         </span>
-        <span aria-hidden="true" className="text-stone-400">
+        <span aria-hidden="true" className="text-[#7C8BA1]">
           ·
         </span>
         <span>see other tools &amp; drop feedback</span>

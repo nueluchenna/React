@@ -1,6 +1,7 @@
 import {
   Bell,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Gift,
@@ -90,15 +91,15 @@ const IDENTITY_KEY = 'wg-kompass-identity'
 const QUICK_NUDGES = [
   {
     de: 'Dunstabzugshaube läuft noch in der Küche',
-    en: 'Extractor hood is still running in the kitchen',
+    en: 'The extractor fan is still running in the kitchen',
   },
   {
     de: 'Kühlschrank- oder Wohnungstür steht noch offen',
     en: 'Fridge or front door was left slightly open',
   },
   {
-    de: 'Wäsche ist fertig & bereit zum Ausräumen',
-    en: 'Laundry cycle finished — ready to unload',
+    de: 'Wäsche ist fertig und bereit zum Ausräumen',
+    en: 'Laundry cycle is done and ready to move',
   },
   {
     de: 'Irgendwo klingelt gerade ein Wecker',
@@ -138,6 +139,7 @@ export function WgPulse({
   const [borrowKind, setBorrowKind] = useState<BorrowShareKind>('borrow')
   const [newBorrowText, setNewBorrowText] = useState('')
   const [copiedIssueId, setCopiedIssueId] = useState<number | null>(null)
+  const [showMoreTools, setShowMoreTools] = useState(false)
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 30_000)
@@ -150,6 +152,8 @@ export function WgPulse({
   }
 
   const activeNudges = nudges.filter((n) => n.expiresAt > now)
+  const secondaryCount =
+    issues.filter((i) => i.status !== 'fixed').length + borrowShareItems.length
 
   const timerConfigs: {
     key: PulseTimerKey
@@ -175,7 +179,7 @@ export function WgPulse({
       label: t.pulse.bathroom,
       hint: t.pulse.bathroomHint,
       icon: ShowerHead,
-      durations: [20, 45],
+      durations: [15, 30],
     },
   ]
 
@@ -212,31 +216,32 @@ export function WgPulse({
   }
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      {/* Header + Soft Identity Picker */}
+    <section className="mx-auto max-w-5xl space-y-8 px-5 pt-6 pb-24 sm:px-8 sm:pt-10">
+      {/* Editorial Hero + Soft Identity Picker */}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-stone-900">
+          <p className="text-sm font-medium text-[#526077]">{wg.name}</p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#0B1221] sm:text-4xl">
             {t.pulse.heading}
           </h1>
-          <p className="mt-1 text-sm text-stone-600">{t.pulse.subheading}</p>
+          <p className="mt-1.5 text-sm text-[#526077]">{t.pulse.subheading}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 shadow-xs">
-          <UserCheck className="h-4 w-4 text-[#D95D39]" />
-          <span className="text-xs font-semibold text-stone-500">
+        <div className="flex flex-wrap items-center gap-2 rounded-full bg-[#F4F6F9] px-4 py-2">
+          <UserCheck className="h-4 w-4 text-[#2563EB]" />
+          <span className="text-xs font-semibold text-[#526077]">
             {t.pulse.actingAs}:
           </span>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {wg.members.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => handleSelectIdentity(m.name)}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
                   actingAs === m.name
-                    ? 'bg-stone-900 text-white'
-                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-white text-[#526077] hover:bg-[#EBF0F5] hover:text-[#0B1221]'
                 }`}
               >
                 {m.name}
@@ -246,13 +251,13 @@ export function WgPulse({
         </div>
       </div>
 
-      {/* 1. Shared Resource Timers */}
-      <div className="mt-6">
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-          <Clock className="h-3.5 w-3.5 text-[#D95D39]" />
+      {/* 1. Shared Resource Timers (5-Second QR Scan Target) */}
+      <div className="rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
+        <h2 className="mb-3.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+          <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
           <span>{t.pulse.timersTitle}</span>
         </h2>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-3.5 md:grid-cols-3">
           {timerConfigs.map(({ key, label, hint, icon: Icon, durations }) => {
             const active = timers.find((tm) => tm.resource === key)
             const remainingMin = active
@@ -264,13 +269,7 @@ export function WgPulse({
             return (
               <div
                 key={key}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
-                  isRunning
-                    ? 'border-[#D95D39] bg-[#FEF3EC]/60'
-                    : isDone
-                      ? 'border-emerald-400 bg-emerald-50/70'
-                      : 'border-stone-200 bg-white'
-                }`}
+                className="flex flex-col justify-between rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -278,20 +277,20 @@ export function WgPulse({
                       <div
                         className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                           isRunning
-                            ? 'bg-[#D95D39] text-white'
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                             : isDone
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-stone-100 text-stone-700'
+                              ? 'bg-[#F0FDFA] text-[#0F766E]'
+                              : 'bg-[#F4F6F9] text-[#526077]'
                         }`}
                       >
                         <Icon className="h-5 w-5" />
                       </div>
                       <div>
-                        <div className="font-display text-base font-bold text-stone-900">
+                        <div className="font-display text-base font-bold text-[#0B1221]">
                           {label}
                         </div>
                         {hint && (
-                          <div className="text-[11px] text-stone-500">
+                          <div className="text-[11px] text-[#526077]">
                             {hint}
                           </div>
                         )}
@@ -299,12 +298,12 @@ export function WgPulse({
                     </div>
 
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                         isRunning
-                          ? 'bg-[#D95D39] text-white'
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                           : isDone
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-stone-100 text-stone-600'
+                            ? 'bg-[#F0FDFA] text-[#0F766E]'
+                            : 'bg-[#F4F6F9] text-[#526077]'
                       }`}
                     >
                       {isRunning
@@ -314,16 +313,9 @@ export function WgPulse({
                           : t.pulse.freeNow}
                     </span>
                   </div>
-
-                  {active && (
-                    <p className="mt-2.5 text-xs text-stone-700">
-                      {isRunning ? t.pulse.running : t.pulse.doneSoon} ·{' '}
-                      <strong>{active.startedBy}</strong>
-                    </p>
-                  )}
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-1.5">
+                <div className="mt-4 flex flex-wrap gap-2">
                   {active ? (
                     <>
                       <button
@@ -333,14 +325,13 @@ export function WgPulse({
                             buildTimerWhatsAppText(
                               wg,
                               key,
-                              active.startedBy,
                               remainingMin,
                               lang,
                             ),
                           )
                         }
                         title={t.pulse.shareWhatsapp}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F0FDFA] px-3.5 py-2 text-xs font-semibold text-[#0F766E] transition hover:bg-[#CCFBF1]"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                         <span>WhatsApp</span>
@@ -350,7 +341,7 @@ export function WgPulse({
                         onClick={() =>
                           wg.id != null && void onClearTimer(wg.id, key)
                         }
-                        className="flex-1 rounded-xl bg-stone-900 px-3 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+                        className="flex-1 cursor-pointer rounded-full bg-[#EBF0F5] px-3.5 py-2 text-xs font-semibold text-[#0B1221] transition hover:bg-[#E1E8F0]"
                       >
                         {t.pulse.clearBtn}
                       </button>
@@ -364,7 +355,7 @@ export function WgPulse({
                           wg.id != null &&
                           void onSetTimer(wg.id, key, actingAs, mins)
                         }
-                        className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-2.5 py-1.5 text-xs font-semibold text-stone-800 transition-colors hover:border-stone-900 hover:bg-stone-900 hover:text-white"
+                        className="flex-1 cursor-pointer rounded-full bg-[#EBF0F5] px-3 py-2 text-xs font-semibold tabular-nums text-[#0B1221] transition hover:bg-[#2563EB] hover:text-white"
                       >
                         {t.pulse.startBtn} {mins}m
                       </button>
@@ -377,13 +368,13 @@ export function WgPulse({
         </div>
       </div>
 
-      {/* 2. Restock Board + 3. Neutral Nudges */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      {/* 2. Restock Board + 3. Blame-Free Nudges */}
+      <div className="grid gap-6 lg:grid-cols-2">
         {/* Running Low Restock Board */}
-        <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
+        <div className="rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-              <ShoppingBasket className="h-4 w-4 text-[#D95D39]" />
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+              <ShoppingBasket className="h-4 w-4 text-[#2563EB]" />
               <span>{t.pulse.restockTitle}</span>
             </div>
             {restockItems.some((i) => i.status === 'needed') && (
@@ -398,36 +389,41 @@ export function WgPulse({
                     ),
                   )
                 }
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#2563EB] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
               >
-                <MessageCircle className="h-3 w-3" />
+                <MessageCircle className="h-3.5 w-3.5" />
                 <span>{t.pulse.sendListWhatsapp}</span>
               </button>
             )}
           </div>
 
-          <div className="mt-3.5 space-y-2">
+          <div className="mt-3.5 space-y-2.5">
             {restockItems.map((item) => (
               <div
                 key={item.id}
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3 ${
-                  item.status === 'needed'
-                    ? 'border-[#D95D39]/40 bg-[#FEF3EC]/60'
-                    : item.status === 'claimed'
-                      ? 'border-amber-200 bg-amber-50/70'
-                      : 'border-stone-200 bg-[#FAF8F5]'
-                }`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
               >
                 <div>
-                  <span className="text-sm font-semibold text-stone-900">
+                  <span className="text-sm font-semibold text-[#0B1221]">
                     {item.name}
                   </span>
-                  <div className="text-[11px] text-stone-500">
-                    {item.status === 'needed'
-                      ? t.pulse.needed
-                      : item.status === 'claimed'
-                        ? `${t.pulse.claimed}: ${item.claimedBy ?? actingAs}`
-                        : t.pulse.stocked}
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-[#526077]">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        item.status === 'needed'
+                          ? 'bg-[#BE123C]'
+                          : item.status === 'claimed'
+                            ? 'bg-[#B45309]'
+                            : 'bg-[#0D9488]'
+                      }`}
+                    />
+                    <span>
+                      {item.status === 'needed'
+                        ? t.pulse.needed
+                        : item.status === 'claimed'
+                          ? `${t.pulse.claimed}: ${item.claimedBy ?? actingAs}`
+                          : t.pulse.stocked}
+                    </span>
                   </div>
                 </div>
 
@@ -436,7 +432,7 @@ export function WgPulse({
                     <button
                       type="button"
                       onClick={() => void onUpdateRestock(item.id!, 'needed')}
-                      className="rounded-xl border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:border-[#D95D39] hover:text-[#D95D39]"
+                      className="cursor-pointer rounded-full bg-[#EBF0F5] px-3 py-1.5 text-xs font-semibold text-[#0B1221] transition hover:bg-[#FEE2E2] hover:text-[#BE123C]"
                     >
                       {t.pulse.markNeeded}
                     </button>
@@ -447,7 +443,7 @@ export function WgPulse({
                       onClick={() =>
                         void onUpdateRestock(item.id!, 'claimed', actingAs)
                       }
-                      className="rounded-xl bg-[#D95D39] px-3 py-1 text-xs font-semibold text-white hover:bg-[#c14f2d]"
+                      className="cursor-pointer rounded-full bg-[#2563EB] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
                     >
                       {t.pulse.claimBtn}
                     </button>
@@ -456,7 +452,7 @@ export function WgPulse({
                     <button
                       type="button"
                       onClick={() => void onUpdateRestock(item.id!, 'stocked')}
-                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F0FDFA] px-3 py-1.5 text-xs font-semibold text-[#0F766E] transition hover:bg-[#CCFBF1]"
                     >
                       <Check className="h-3 w-3" />
                       <span>{t.pulse.markStocked}</span>
@@ -467,32 +463,36 @@ export function WgPulse({
             ))}
           </div>
 
-          <form onSubmit={handleAddRestockSubmit} className="mt-3 flex gap-2">
+          <form
+            onSubmit={handleAddRestockSubmit}
+            className="mt-3.5 flex items-center gap-2 rounded-full bg-white p-1.5 pl-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+          >
             <input
               type="text"
               value={newRestock}
               onChange={(e) => setNewRestock(e.target.value)}
               placeholder={t.pulse.addRestockPlaceholder}
-              className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+              className="flex-1 bg-transparent text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#2563EB] text-white transition hover:bg-[#1D4ED8]"
+              aria-label="Add restock item"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
             </button>
           </form>
         </div>
 
-        {/* Neutral "Blame the App" Nudges */}
-        <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-            <Bell className="h-4 w-4 text-[#D95D39]" />
+        {/* Blame-Free Nudges (Name-Free!) */}
+        <div className="rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+            <Bell className="h-4 w-4 text-[#2563EB]" />
             <span>{t.pulse.nudgesTitle}</span>
           </div>
-          <p className="mt-1 text-xs text-stone-500">{t.pulse.nudgesHint}</p>
+          <p className="mt-1 text-xs text-[#526077]">{t.pulse.nudgesHint}</p>
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3.5 flex flex-wrap gap-2">
             {QUICK_NUDGES.map((nudge) => (
               <button
                 key={nudge.en}
@@ -501,21 +501,21 @@ export function WgPulse({
                   wg.id != null &&
                   void onAddNudge(wg.id, nudge.de, nudge.en, 3)
                 }
-                className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-1.5 text-left text-xs font-semibold text-stone-800 transition-colors hover:border-[#D95D39] hover:bg-[#FEF3EC] hover:text-[#D95D39]"
+                className="cursor-pointer rounded-full bg-white px-3.5 py-2 text-left text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
               >
                 + {lang === 'de' ? nudge.de : nudge.en}
               </button>
             ))}
           </div>
 
-          <div className="mt-4 border-t border-stone-100 pt-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+          <div className="mt-5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#526077] tabular-nums">
               {t.pulse.activeNudges} ({activeNudges.length})
             </div>
             {activeNudges.length === 0 ? (
-              <p className="mt-2 text-xs text-stone-500">{t.pulse.noNudges}</p>
+              <p className="mt-2 text-xs text-[#7C8BA1]">{t.pulse.noNudges}</p>
             ) : (
-              <div className="mt-2 space-y-2">
+              <div className="mt-2.5 space-y-2">
                 {activeNudges.map((nudge) => {
                   const minsLeft = Math.max(
                     1,
@@ -524,7 +524,7 @@ export function WgPulse({
                   return (
                     <div
                       key={nudge.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-950"
+                      className="flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-xs font-medium text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
                     >
                       <span>{lang === 'de' ? nudge.textDe : nudge.textEn}</span>
                       <div className="flex shrink-0 items-center gap-2">
@@ -533,19 +533,18 @@ export function WgPulse({
                           onClick={() =>
                             openWhatsAppShare(
                               buildNudgeWhatsAppText(
-                                wg,
                                 lang === 'de' ? nudge.textDe : nudge.textEn,
                                 lang,
                               ),
                             )
                           }
                           title={t.pulse.shareWhatsapp}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F0FDFA] px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] transition hover:bg-[#CCFBF1]"
                         >
                           <MessageCircle className="h-3 w-3" />
                           <span>WA</span>
                         </button>
-                        <span className="font-mono text-[10px] text-amber-700">
+                        <span className="font-mono text-[11px] text-[#7C8BA1] tabular-nums">
                           {minsLeft}m
                         </span>
                       </div>
@@ -558,218 +557,236 @@ export function WgPulse({
         </div>
       </div>
 
-      {/* 4. Maintenance & Landlord Log + 5. Borrow & Free Strip */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {/* Maintenance & Landlord Log */}
-        <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-            <Wrench className="h-4 w-4 text-[#D95D39]" />
-            <span>{t.pulse.maintenanceTitle}</span>
-          </div>
+      {/* Collapsible Secondary Accordion: Repairs & Kitchen Share */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowMoreTools((prev) => !prev)}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#EBF0F5] px-4 py-2.5 text-xs font-semibold text-[#0B1221] transition hover:bg-[#E1E8F0]"
+        >
+          <span>{t.pulse.moreToolsToggle}</span>
+          {secondaryCount > 0 && (
+            <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#2563EB] tabular-nums">
+              {secondaryCount}
+            </span>
+          )}
+          <ChevronDown
+            className={`h-4 w-4 transition-transform ${
+              showMoreTools ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
 
-          <form onSubmit={handleAddIssueSubmit} className="mt-3 flex gap-2">
-            <input
-              type="text"
-              value={newIssue}
-              onChange={(e) => setNewIssue(e.target.value)}
-              placeholder={t.pulse.maintenancePlaceholder}
-              className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-stone-800"
-            >
-              {t.pulse.addBtn}
-            </button>
-          </form>
+        {showMoreTools && (
+          <div className="mt-4 grid gap-6 lg:grid-cols-2">
+            {/* Maintenance & Landlord Log */}
+            <div className="rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+                <Wrench className="h-4 w-4 text-[#2563EB]" />
+                <span>{t.pulse.maintenanceTitle}</span>
+              </div>
 
-          <div className="mt-3.5 space-y-2.5">
-            {issues.map((issue) => (
-              <div
-                key={issue.id}
-                className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-3.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p
-                      className={`text-sm font-semibold ${
-                        issue.status === 'fixed'
-                          ? 'text-stone-400 line-through'
-                          : 'text-stone-900'
-                      }`}
-                    >
-                      {issue.title}
-                    </p>
-                    {issue.reportedBy && (
-                      <p className="mt-0.5 text-[11px] text-stone-500">
-                        {issue.status === 'reported'
-                          ? `${t.pulse.statusReported}: ${issue.reportedBy}`
-                          : issue.reportedBy}
-                      </p>
-                    )}
-                  </div>
-                  {issue.id != null && (
-                    <button
-                      type="button"
-                      onClick={() => void onDeleteIssue(issue.id!)}
-                      className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                      aria-label="Delete issue"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
+              <form onSubmit={handleAddIssueSubmit} className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={newIssue}
+                  onChange={(e) => setNewIssue(e.target.value)}
+                  placeholder={t.pulse.maintenancePlaceholder}
+                  className="flex-1 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded-full bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                >
+                  {t.pulse.addBtn}
+                </button>
+              </form>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  {(['open', 'reported', 'fixed'] as MaintenanceStatus[]).map(
-                    (st) => (
+              <div className="mt-3.5 space-y-2.5">
+                {issues.map((issue) => (
+                  <div
+                    key={issue.id}
+                    className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p
+                          className={`text-sm font-semibold ${
+                            issue.status === 'fixed'
+                              ? 'text-[#7C8BA1] line-through'
+                              : 'text-[#0B1221]'
+                          }`}
+                        >
+                          {issue.title}
+                        </p>
+                        {issue.reportedBy && (
+                          <p className="mt-0.5 text-[11px] text-[#526077]">
+                            {issue.status === 'reported'
+                              ? `${t.pulse.statusReported}: ${issue.reportedBy}`
+                              : issue.reportedBy}
+                          </p>
+                        )}
+                      </div>
+                      {issue.id != null && (
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteIssue(issue.id!)}
+                          className="cursor-pointer rounded-full p-1.5 text-[#7C8BA1] transition hover:bg-[#FEE2E2] hover:text-[#BE123C]"
+                          aria-label="Delete issue"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      {(
+                        ['open', 'reported', 'fixed'] as MaintenanceStatus[]
+                      ).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() =>
+                            issue.id != null &&
+                            void onUpdateIssueStatus(
+                              issue.id,
+                              st,
+                              st === 'reported' ? actingAs : undefined,
+                            )
+                          }
+                          className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                            issue.status === st
+                              ? st === 'fixed'
+                                ? 'bg-[#0D9488] text-white'
+                                : st === 'reported'
+                                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                                  : 'bg-[#2563EB] text-white'
+                              : 'bg-[#EBF0F5] text-[#526077] hover:text-[#0B1221]'
+                          }`}
+                        >
+                          {st === 'open'
+                            ? t.pulse.statusOpen
+                            : st === 'reported'
+                              ? t.pulse.statusReported
+                              : t.pulse.statusFixed}
+                        </button>
+                      ))}
+
                       <button
-                        key={st}
                         type="button"
-                        onClick={() =>
-                          issue.id != null &&
-                          void onUpdateIssueStatus(
-                            issue.id,
-                            st,
-                            st === 'reported' ? actingAs : undefined,
-                          )
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                          issue.status === st
-                            ? st === 'fixed'
-                              ? 'bg-emerald-600 text-white'
-                              : st === 'reported'
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-stone-900 text-white'
-                            : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-400'
-                        }`}
+                        onClick={() => void handleCopyLandlordDraft(issue)}
+                        className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#EBF0F5] px-3 py-1 text-[11px] font-semibold text-[#0B1221] transition hover:bg-[#E1E8F0]"
                       >
-                        {st === 'open'
-                          ? t.pulse.statusOpen
-                          : st === 'reported'
-                            ? t.pulse.statusReported
-                            : t.pulse.statusFixed}
+                        <Copy className="h-3 w-3" />
+                        <span>
+                          {copiedIssueId === issue.id
+                            ? lang === 'de'
+                              ? 'Text kopiert!'
+                              : 'Copied!'
+                            : lang === 'de'
+                              ? 'Vermieter-Text'
+                              : 'Landlord Msg'}
+                        </span>
                       </button>
-                    ),
-                  )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
+            {/* Borrow & Share Strip */}
+            <div className="rounded-3xl bg-[#F4F6F9] p-5 sm:p-6">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+                <Gift className="h-4 w-4 text-[#2563EB]" />
+                <span>{t.pulse.borrowTitle}</span>
+              </div>
+
+              <form onSubmit={handleAddBorrowSubmit} className="mt-3 space-y-2.5">
+                <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => void handleCopyLandlordDraft(issue)}
-                    className="ml-auto inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-[#D95D39] hover:text-[#D95D39]"
-                  >
-                    <Copy className="h-3 w-3" />
-                    <span>
-                      {copiedIssueId === issue.id
-                        ? lang === 'de'
-                          ? 'Text kopiert!'
-                          : 'Copied!'
-                        : lang === 'de'
-                          ? 'Vermieter-Text'
-                          : 'Landlord Msg'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Borrow & Share Strip */}
-        <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-            <Gift className="h-4 w-4 text-[#D95D39]" />
-            <span>{t.pulse.borrowTitle}</span>
-          </div>
-
-          <form onSubmit={handleAddBorrowSubmit} className="mt-3 space-y-2">
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => setBorrowKind('borrow')}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-1.5 text-xs font-semibold ${
-                  borrowKind === 'borrow'
-                    ? 'border-stone-900 bg-stone-900 text-white'
-                    : 'border-stone-200 bg-[#FAF8F5] text-stone-600'
-                }`}
-              >
-                <HandHelping className="h-3.5 w-3.5" />
-                <span>{t.pulse.borrowKind}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setBorrowKind('free')}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-1.5 text-xs font-semibold ${
-                  borrowKind === 'free'
-                    ? 'border-emerald-700 bg-emerald-700 text-white'
-                    : 'border-stone-200 bg-[#FAF8F5] text-stone-600'
-                }`}
-              >
-                <Gift className="h-3.5 w-3.5" />
-                <span>{t.pulse.freeKind}</span>
-              </button>
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newBorrowText}
-                onChange={(e) => setNewBorrowText(e.target.value)}
-                placeholder={t.pulse.borrowPlaceholder}
-                className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-[#D95D39] px-4 py-2 text-xs font-semibold text-white hover:bg-[#c14f2d]"
-              >
-                {t.pulse.addBtn}
-              </button>
-            </div>
-          </form>
-
-          <div className="mt-3.5 space-y-2">
-            {borrowShareItems.map((item) => (
-              <div
-                key={item.id}
-                className={`flex items-start justify-between gap-2 rounded-2xl border p-3 ${
-                  item.kind === 'free'
-                    ? 'border-emerald-200 bg-emerald-50/60'
-                    : 'border-sky-200 bg-sky-50/60'
-                }`}
-              >
-                <div>
-                  <span
-                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                      item.kind === 'free'
-                        ? 'bg-emerald-700 text-white'
-                        : 'bg-sky-700 text-white'
+                    onClick={() => setBorrowKind('borrow')}
+                    className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold transition ${
+                      borrowKind === 'borrow'
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-white text-[#526077] hover:text-[#0B1221]'
                     }`}
                   >
-                    {item.kind === 'free'
-                      ? t.pulse.freeKind
-                      : t.pulse.borrowKind}
-                  </span>
-                  <p className="mt-1 text-sm font-medium text-stone-900">
-                    {item.text}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-stone-500">
-                    — {item.author}
-                  </p>
-                </div>
-                {item.id != null && (
+                    <HandHelping className="h-3.5 w-3.5" />
+                    <span>{t.pulse.borrowKind}</span>
+                  </button>
                   <button
                     type="button"
-                    onClick={() => void onDeleteBorrowShare(item.id!)}
-                    className="rounded-lg p-1 text-stone-400 hover:bg-white hover:text-stone-700"
-                    aria-label="Remove item"
+                    onClick={() => setBorrowKind('free')}
+                    className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full py-2 text-xs font-semibold transition ${
+                      borrowKind === 'free'
+                        ? 'bg-[#0D9488] text-white'
+                        : 'bg-white text-[#526077] hover:text-[#0B1221]'
+                    }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Gift className="h-3.5 w-3.5" />
+                    <span>{t.pulse.freeKind}</span>
                   </button>
-                )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newBorrowText}
+                    onChange={(e) => setNewBorrowText(e.target.value)}
+                    placeholder={t.pulse.borrowPlaceholder}
+                    className="flex-1 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="cursor-pointer rounded-full bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                  >
+                    {t.pulse.addBtn}
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-3.5 space-y-2.5">
+                {borrowShareItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-2 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+                  >
+                    <div>
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          item.kind === 'free'
+                            ? 'bg-[#F0FDFA] text-[#0F766E]'
+                            : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        }`}
+                      >
+                        {item.kind === 'free'
+                          ? t.pulse.freeKind
+                          : t.pulse.borrowKind}
+                      </span>
+                      <p className="mt-1.5 text-sm font-medium text-[#0B1221]">
+                        {item.text}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#526077]">
+                        — {item.author}
+                      </p>
+                    </div>
+                    {item.id != null && (
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteBorrowShare(item.id!)}
+                        className="cursor-pointer rounded-full p-1.5 text-[#7C8BA1] transition hover:bg-[#FEE2E2] hover:text-[#BE123C]"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </section>
   )

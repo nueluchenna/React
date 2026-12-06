@@ -205,10 +205,8 @@ export function WgDirectory({
     return (
       <div
         key={id}
-        className={`group flex flex-col justify-between rounded-2xl border bg-white p-5 transition-all ${
-          isActive
-            ? 'border-stone-900 ring-2 ring-stone-900/10'
-            : 'border-stone-200 hover:border-stone-300 hover:shadow-sm'
+        className={`group flex flex-col justify-between rounded-3xl bg-[#F4F6F9] p-6 transition ${
+          isActive ? 'ring-2 ring-[#2563EB]' : ''
         }`}
       >
         <div>
@@ -217,18 +215,18 @@ export function WgDirectory({
               <div
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                   isActive
-                    ? 'bg-stone-900 text-white'
-                    : 'bg-stone-100 text-stone-700'
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-white text-[#0B1221]'
                 }`}
               >
                 <Building2 className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold leading-snug text-stone-900">
+                <h3 className="font-display text-lg font-bold leading-snug text-[#0B1221]">
                   {wg.name}
                 </h3>
-                <div className="flex items-center gap-1 text-xs text-stone-500">
-                  <MapPin className="h-3.5 w-3.5 text-[#D95D39]" />
+                <div className="flex items-center gap-1 text-xs text-[#526077]">
+                  <MapPin className="h-3.5 w-3.5 text-[#2563EB]" />
                   <span>
                     {wg.district}, {wg.city}
                   </span>
@@ -237,34 +235,34 @@ export function WgDirectory({
             </div>
 
             {isActive ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-stone-900 px-2.5 py-1 text-xs font-semibold text-white">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#2563EB] px-2.5 py-1 text-xs font-semibold text-white">
                 <Check className="h-3 w-3" />
                 {t.directory.activeBadge}
               </span>
             ) : wg.joined ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDFA] px-2.5 py-1 text-xs font-semibold text-[#0F766E]">
                 {t.directory.joinedBadge}
               </span>
             ) : null}
           </div>
 
-          <p className="mt-3 text-sm leading-relaxed text-stone-600">
+          <p className="mt-3 text-sm leading-relaxed text-[#526077]">
             {wg.description}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-stone-600">
-            <span className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 font-medium">
-              <Users className="h-3.5 w-3.5 text-stone-500" />
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-[#526077] tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-medium text-[#0B1221]">
+              <Users className="h-3.5 w-3.5 text-[#526077]" />
               {wg.members.length} {t.directory.membersLabel}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 font-medium">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-medium text-[#0B1221]">
               {rulesCount} {t.directory.rulesLabel}
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 wg.isPublic
-                  ? 'bg-sky-50 text-sky-800'
-                  : 'bg-amber-50 text-amber-900'
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'bg-[#FEF3C7] text-[#B45309]'
               }`}
             >
               {wg.isPublic ? (
@@ -275,12 +273,12 @@ export function WgDirectory({
               {wg.isPublic ? t.directory.publicBadge : t.directory.privateBadge}
             </span>
             {wg.pinCode && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700">
-                <KeyRound className="h-3 w-3 text-[#D95D39]" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B1221]">
+                <KeyRound className="h-3 w-3 text-[#2563EB]" />
                 {t.directory.pinProtected}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-lg border border-dashed border-stone-300 bg-[#FAF8F5] px-2.5 py-1 font-mono text-[11px] font-semibold text-stone-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-mono text-[11px] font-semibold text-[#0B1221]">
               {wg.inviteCode}
             </span>
           </div>
@@ -291,10 +289,10 @@ export function WgDirectory({
               return (
                 <span
                   key={member.id}
-                  className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     away
-                      ? 'border-amber-200 bg-amber-50 text-amber-800'
-                      : 'border-stone-200 bg-white text-stone-600'
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-white text-[#526077]'
                   }`}
                 >
                   {member.name}
@@ -305,13 +303,13 @@ export function WgDirectory({
           </div>
         </div>
 
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-stone-100 pt-4">
+        <div className="mt-5 flex items-center justify-between gap-2 pt-2">
           {wg.joined ? (
             <>
               <button
                 type="button"
                 onClick={() => void handleJoinAndOpen(wg)}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800"
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
               >
                 <span>{t.directory.openBtn}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -320,7 +318,7 @@ export function WgDirectory({
                 <button
                   type="button"
                   onClick={() => void handleLeave(wg)}
-                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium text-stone-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  className="cursor-pointer rounded-full bg-[#FEE2E2] px-4 py-2.5 text-xs font-semibold text-[#BE123C] transition hover:bg-[#FECDD3]"
                 >
                   {t.directory.leaveBtn}
                 </button>
@@ -330,7 +328,7 @@ export function WgDirectory({
             <button
               type="button"
               onClick={() => void handleJoinAndOpen(wg)}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D95D39] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#c14f2d]"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
             >
               <Plus className="h-4 w-4" />
               <span>{t.directory.joinBtn}</span>
@@ -342,13 +340,13 @@ export function WgDirectory({
   }
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <section className="mx-auto max-w-5xl px-5 pt-6 pb-20 sm:px-8 sm:pt-10">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-stone-900">
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#0B1221] sm:text-4xl">
             {t.directory.heading}
           </h1>
-          <p className="mt-1.5 text-sm text-stone-600">
+          <p className="mt-1.5 text-sm text-[#526077]">
             {t.directory.subheading}
           </p>
         </div>
@@ -356,7 +354,7 @@ export function WgDirectory({
         <button
           type="button"
           onClick={() => setShowCreate((prev) => !prev)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-stone-800"
+          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
         >
           {showCreate ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           <span>{t.directory.createBtn}</span>
@@ -366,10 +364,10 @@ export function WgDirectory({
       {/* Private Invite Code Lookup */}
       <form
         onSubmit={handleInviteLookup}
-        className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
+        className="mt-6 rounded-3xl bg-[#F4F6F9] p-5 sm:p-6"
       >
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-500">
-          <KeyRound className="h-3.5 w-3.5 text-[#D95D39]" />
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+          <KeyRound className="h-3.5 w-3.5 text-[#2563EB]" />
           <span>{t.directory.inviteLookupTitle}</span>
         </div>
         <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
@@ -381,7 +379,7 @@ export function WgDirectory({
               setLookupError(null)
             }}
             placeholder={t.directory.inviteLookupPlaceholder}
-            className="flex-1 rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm uppercase text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+            className="flex-1 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 font-mono text-sm uppercase text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
           />
           <input
             type="password"
@@ -390,33 +388,37 @@ export function WgDirectory({
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
             placeholder={t.directory.pinPlaceholder}
-            className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none sm:w-52"
+            className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 font-mono text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none sm:w-52"
           />
           <button
             type="submit"
-            className="rounded-xl bg-[#D95D39] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#c14f2d]"
+            className="cursor-pointer rounded-full bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
           >
             {t.directory.inviteLookupBtn}
           </button>
         </div>
         {lookupError && (
-          <p className="mt-2 text-xs font-medium text-red-600">{lookupError}</p>
+          <p className="mt-2 text-xs font-semibold text-[#BE123C]">
+            {lookupError}
+          </p>
         )}
       </form>
 
       {/* PIN Modal for protected WG */}
       {pinPromptWg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1221]/40 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleConfirmPin}
-            className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 shadow-xl"
+            className="w-full max-w-sm space-y-5 rounded-3xl bg-white p-6 shadow-2xl"
           >
-            <h2 className="font-display text-xl font-bold text-stone-900">
-              {pinPromptWg.name}
-            </h2>
-            <p className="mt-1 text-xs text-stone-500">
-              {t.directory.pinPlaceholder}
-            </p>
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#0B1221]">
+                {pinPromptWg.name}
+              </h2>
+              <p className="mt-1 text-xs text-[#526077]">
+                {t.directory.pinPlaceholder}
+              </p>
+            </div>
             <input
               type="password"
               inputMode="numeric"
@@ -424,27 +426,27 @@ export function WgDirectory({
               autoFocus
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-              className="mt-4 w-full rounded-xl border border-stone-300 bg-[#FAF8F5] px-4 py-2.5 text-center font-mono text-lg tracking-[0.4em] text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+              className="w-full rounded-2xl border border-transparent bg-[#F4F6F9] px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-[#0B1221] tabular-nums focus:border-[#2563EB] focus:bg-white focus:outline-none"
             />
             {lookupError && (
-              <p className="mt-2 text-xs font-medium text-red-600">
+              <p className="text-xs font-semibold text-[#BE123C]">
                 {lookupError}
               </p>
             )}
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setPinPromptWg(null)
                   setLookupError(null)
                 }}
-                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600"
+                className="cursor-pointer rounded-full bg-[#EBF0F5] px-4 py-2 text-xs font-semibold text-[#0B1221]"
               >
                 {t.rules.cancel}
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white"
+                className="cursor-pointer rounded-full bg-[#2563EB] px-5 py-2 text-xs font-semibold text-white"
               >
                 {t.directory.openBtn}
               </button>
@@ -457,14 +459,14 @@ export function WgDirectory({
       {showCreate && (
         <form
           onSubmit={handleCreateWg}
-          className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+          className="mt-6 rounded-3xl bg-[#F4F6F9] p-6"
         >
-          <h2 className="font-display text-xl font-bold text-stone-900">
+          <h2 className="font-display text-xl font-bold text-[#0B1221]">
             {t.directory.createTitle}
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.nameLabel} *
               </label>
               <input
@@ -473,11 +475,11 @@ export function WgDirectory({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t.directory.namePlaceholder}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.cityLabel} *
               </label>
               <input
@@ -486,11 +488,11 @@ export function WgDirectory({
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder={t.directory.cityPlaceholder}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.districtLabel}
               </label>
               <input
@@ -498,11 +500,11 @@ export function WgDirectory({
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
                 placeholder={t.directory.districtPlaceholder}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.membersInputLabel}
               </label>
               <input
@@ -510,11 +512,11 @@ export function WgDirectory({
                 value={membersInput}
                 onChange={(e) => setMembersInput(e.target.value)}
                 placeholder={t.directory.membersPlaceholder}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.pinLabel}
               </label>
               <input
@@ -524,11 +526,11 @@ export function WgDirectory({
                 value={pinCode}
                 onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
                 placeholder="1234"
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 font-mono text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 font-mono text-sm text-[#0B1221] placeholder:text-[#7C8BA1] tabular-nums focus:border-[#2563EB] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.descLabel}
               </label>
               <input
@@ -536,24 +538,24 @@ export function WgDirectory({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={t.directory.descPlaceholder}
-                className="w-full rounded-xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
 
             <div className="sm:col-span-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#0B1221]">
                 <input
                   type="checkbox"
                   checked={isPublic}
                   onChange={(e) => setIsPublic(e.target.checked)}
-                  className="h-4 w-4 accent-stone-900"
+                  className="h-4 w-4 accent-[#2563EB]"
                 />
                 <span>{t.directory.publicToggleLabel}</span>
               </label>
             </div>
 
-            <div className="border-t border-stone-100 pt-3 sm:col-span-3">
-              <p className="mb-3 text-xs font-bold uppercase tracking-wider text-stone-500">
+            <div className="border-t border-[#E2E8F0] pt-4 sm:col-span-3">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 {t.directory.flatInfoHeading}
               </p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -562,28 +564,28 @@ export function WgDirectory({
                   value={wifiSsid}
                   onChange={(e) => setWifiSsid(e.target.value)}
                   placeholder={t.directory.wifiSsidLabel}
-                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                  className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={wifiPassword}
                   onChange={(e) => setWifiPassword(e.target.value)}
                   placeholder={t.directory.wifiPassLabel}
-                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                  className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={rundfunkNumber}
                   onChange={(e) => setRundfunkNumber(e.target.value)}
                   placeholder={t.directory.rundfunkLabel}
-                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                  className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={landlordContact}
                   onChange={(e) => setLandlordContact(e.target.value)}
                   placeholder={t.directory.landlordLabel}
-                  className="rounded-xl border border-stone-200 bg-[#FAF8F5] px-3 py-2 text-xs text-stone-900 focus:border-stone-900 focus:bg-white focus:outline-none"
+                  className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:outline-none"
                 />
               </div>
             </div>
@@ -592,13 +594,13 @@ export function WgDirectory({
             <button
               type="button"
               onClick={() => setShowCreate(false)}
-              className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50"
+              className="cursor-pointer rounded-full bg-[#EBF0F5] px-4 py-2.5 text-sm font-semibold text-[#0B1221] transition hover:bg-[#E1E8F0]"
             >
               {t.rules.cancel}
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#D95D39] px-5 py-2 text-sm font-semibold text-white hover:bg-[#c14f2d]"
+              className="cursor-pointer rounded-full bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
             >
               {t.directory.createSubmit}
             </button>
@@ -608,26 +610,26 @@ export function WgDirectory({
 
       {/* Search Bar */}
       <div className="relative mt-6">
-        <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-stone-400" />
+        <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#7C8BA1]" />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t.directory.searchPlaceholder}
-          className="w-full rounded-2xl border border-stone-200 bg-white py-3 pr-4 pl-11 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+          className="w-full rounded-full border border-[#E2E8F0] bg-[#F4F6F9] py-3 pr-4 pl-11 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:border-[#2563EB] focus:bg-white focus:outline-none"
         />
       </div>
 
       {/* Results */}
       {joinedWgs.length === 0 && discoverWgs.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-stone-300 bg-white/60 p-10 text-center text-sm text-stone-500">
+        <div className="mt-10 rounded-3xl bg-[#F4F6F9] p-10 text-center text-sm text-[#526077]">
           {t.directory.noMatches}
         </div>
       ) : (
         <div className="mt-8 space-y-8">
           {joinedWgs.length > 0 && (
             <div>
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-stone-500">
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#526077] tabular-nums">
                 {t.directory.myWgs} ({joinedWgs.length})
               </h2>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -638,7 +640,7 @@ export function WgDirectory({
 
           {discoverWgs.length > 0 && (
             <div>
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-stone-500">
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#526077] tabular-nums">
                 {t.directory.discoverWgs} ({discoverWgs.length})
               </h2>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
