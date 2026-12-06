@@ -29,26 +29,88 @@ export function setStoredSonioxModel(model: string): void {
   localStorage.setItem(SONIOX_MODEL_STORAGE, model.trim() || 'stt-rt-preview');
 }
 
+export interface TemporaryKeyResult {
+  apiKey: string | null;
+  remainingSeconds?: number;
+  dailyLimitSeconds?: number;
+  limitReached?: boolean;
+  limitMessage?: string;
+}
+
 /**
- * Fetches a single-use, 1-hour-capped temporary Soniox WebSocket key from /api/soniox-token
- * so non-technical users can use Soniox without needing their own API key.
+ * Fetches a single-use, quota-checked temporary Soniox WebSocket key from /api/soniox-token.
  */
-export async function fetchTemporarySonioxKey(): Promise<string | null> {
+export async function fetchTemporarySonioxKey(): Promise<TemporaryKeyResult> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch('/api/soniox-token', {
       method: 'POST',
       signal: controller.signal
     });
     clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return typeof data?.apiKey === 'string' && data.apiKey.trim()
-      ? data.apiKey.trim()
-      : null;
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 429) {
+      return {
+        apiKey: null,
+        remainingSeconds: 0,
+        dailyLimitSeconds: data?.dailyLimitSeconds,
+        limitReached: true,
+        limitMessage:
+          data?.error ||
+          'Daily free cloud pool is full — switched to local mode so you can keep translating.'
+      };
+    }
+
+    if (!res.ok) return { apiKey: null };
+
+    return {
+      apiKey: typeof data?.apiKey === 'string' && data.apiKey.trim() ? data.apiKey.trim() : null,
+      remainingSeconds:
+        typeof data?.remainingSeconds === 'number' ? data.remainingSeconds : undefined,
+      dailyLimitSeconds:
+        typeof data?.dailyLimitSeconds === 'number' ? data.dailyLimitSeconds : undefined
+    };
   } catch {
-    return null;
+    return { apiKey: null };
+  }
+}
+
+export interface HeartbeatResult {
+  allowed: boolean;
+  remainingSeconds?: number;
+  message?: string;
+}
+
+/**
+ * Deducts active streaming seconds (default 60s) from guest & global daily Redis counters.
+ */
+export async function sendCloudHeartbeat(seconds = 60): Promise<HeartbeatResult> {
+  try {
+    const res = await fetch('/api/soniox-heartbeat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seconds })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 429 || data?.allowed === false) {
+      return {
+        allowed: false,
+        remainingSeconds: 0,
+        message:
+          data?.message ||
+          'Daily free cloud limit reached — switched to local mode so you can keep translating.'
+      };
+    }
+    return {
+      allowed: true,
+      remainingSeconds:
+        typeof data?.remainingSeconds === 'number' ? data.remainingSeconds : undefined
+    };
+  } catch {
+    return { allowed: true };
   }
 }
 

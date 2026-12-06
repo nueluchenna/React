@@ -25,7 +25,8 @@ import {
   getStoredCourseTopic,
   setStoredCourseTopic,
   getStoredGroqKey,
-  setStoredGroqKey
+  setStoredGroqKey,
+  sendCloudHeartbeat
 } from '../../services/translationService';
 
 const MAX_SESSION_SECONDS = 3600; // 1-hour hard limit per recording session
@@ -72,6 +73,10 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   const [isStarting, setIsStarting] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [limitReachedNotice, setLimitReachedNotice] = useState(false);
+  const [sessionMode, setSessionMode] = useState<'cloud' | 'custom' | 'local' | null>(null);
+  const [remainingCloudSeconds, setRemainingCloudSeconds] = useState<number | null>(null);
+  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [pausedReason, setPausedReason] = useState<'silence' | 'hidden' | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [manualInput, setManualInput] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
@@ -119,6 +124,45 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
     return () => clearInterval(timer);
   }, [isRecording, onLiveSpeechResult]);
 
+  // 60-second heartbeat metering while streaming on the shared cloud pool
+  useEffect(() => {
+    if (!isRecording || sessionMode !== 'cloud') return;
+
+    const heartbeatInterval = setInterval(async () => {
+      const res = await sendCloudHeartbeat(60);
+      if (typeof res.remainingSeconds === 'number') {
+        setRemainingCloudSeconds(res.remainingSeconds);
+      }
+
+      if (!res.allowed) {
+        // Daily cloud limit reached mid-lecture -> seamlessly switch to Local Mode
+        recorderRef.current?.stop();
+        setQuotaNotice(
+          res.message ||
+            'Daily free cloud pool is full — switched to local mode so you can keep translating.'
+        );
+        setSessionMode('local');
+        setRemainingCloudSeconds(0);
+
+        try {
+          const localRecorder = new ContinuousAudioRecorder(
+            (chunk) => onAudioChunk(chunk),
+            (level) => setAudioLevel(level),
+            (text, isFinal, translatedText) =>
+              onLiveSpeechResult(text, isFinal, translatedText),
+            (errMsg) => setMicError(errMsg)
+          );
+          recorderRef.current = localRecorder;
+          await localRecorder.start(true);
+        } catch {
+          setIsRecording(false);
+        }
+      }
+    }, 60_000);
+
+    return () => clearInterval(heartbeatInterval);
+  }, [isRecording, sessionMode, onAudioChunk, onLiveSpeechResult]);
+
   useEffect(() => {
     onRecordingChange?.(isRecording);
   }, [isRecording, onRecordingChange]);
@@ -132,15 +176,18 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   const toggleRecording = async () => {
     setMicError(null);
     setLimitReachedNotice(false);
+    setPausedReason(null);
 
     if (isRecording) {
       recorderRef.current?.stop();
       setIsRecording(false);
+      setSessionMode(null);
       setAudioLevel(0);
       onLiveSpeechResult('', false);
     } else {
       setIsStarting(true);
       setElapsedSeconds(0);
+      setQuotaNotice(null);
       setStoredSonioxKey(sonioxKey);
       setStoredSonioxModel(sonioxModel);
       setStoredCourseTopic(courseTopic);
@@ -152,10 +199,24 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           (level) => setAudioLevel(level),
           (text, isFinal, translatedText) =>
             onLiveSpeechResult(text, isFinal, translatedText),
-          (errMsg) => setMicError(errMsg)
+          (errMsg) => setMicError(errMsg),
+          (reason) => {
+            setIsRecording(false);
+            setSessionMode(null);
+            setAudioLevel(0);
+            onLiveSpeechResult('', false);
+            setPausedReason(reason);
+          }
         );
         recorderRef.current = recorder;
-        await recorder.start();
+        const startInfo = await recorder.start();
+        setSessionMode(startInfo.mode);
+        if (typeof startInfo.remainingSeconds === 'number') {
+          setRemainingCloudSeconds(startInfo.remainingSeconds);
+        }
+        if (startInfo.limitMessage) {
+          setQuotaNotice(startInfo.limitMessage);
+        }
         setIsRecording(true);
       } catch (err: any) {
         setMicError(err?.message || 'Microphone access denied. Check browser permissions.');
@@ -219,21 +280,38 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           </h1>
 
           {isRecording && (
-            <div className="inline-flex items-center gap-3 bg-[#F4F6F9] px-3.5 py-1.5 rounded-full">
-              <div className="w-16 h-1.5 bg-[#DCE3EC] rounded-full overflow-hidden">
+            <div className="inline-flex items-center gap-2.5 bg-[#F4F6F9] px-3.5 py-1.5 rounded-full flex-wrap">
+              <div className="w-14 h-1.5 bg-[#DCE3EC] rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#0D9488] rounded-full transition-all duration-75"
                   style={{ width: `${Math.min(100, Math.round(audioLevel * 100))}%` }}
                 />
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums text-[#0B1221]">
-                <Clock className="w-3.5 h-3.5 text-[#526077]" />
-                {formatTimer(elapsedSeconds)} / 60:00
+
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-[#0B1221]">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    sessionMode === 'local' ? 'bg-[#526077]' : 'bg-[#0D9488]'
+                  }`}
+                />
+                {sessionMode === 'cloud' && remainingCloudSeconds !== null
+                  ? `Cloud Live · ${Math.max(1, Math.ceil(remainingCloudSeconds / 60))}m left`
+                  : sessionMode === 'local'
+                  ? 'Local Mode'
+                  : sessionMode === 'custom'
+                  ? 'Custom API'
+                  : 'Live'}
               </span>
+
+              <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-[#526077]">
+                <Clock className="w-3.5 h-3.5" />
+                {formatTimer(elapsedSeconds)}
+              </span>
+
               {isWakeLockActive && (
                 <span
                   title="Screen will stay awake while listening"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D9488]"
+                  className="inline-flex items-center text-[#0D9488]"
                 >
                   <Sun className="w-3.5 h-3.5" />
                 </span>
@@ -320,6 +398,43 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           </button>
         )}
       </div>
+
+      {/* Auto-Pause due to silence / hidden tab pill */}
+      {pausedReason && !isRecording && (
+        <div className="bg-[#F4F6F9] px-4 py-3 rounded-2xl text-xs sm:text-sm font-medium text-[#0B1221] flex flex-wrap items-center justify-between gap-3">
+          <span>
+            {pausedReason === 'hidden'
+              ? 'Paused while tab was hidden to save cloud minutes.'
+              : 'Paused after 60s of silence to save cloud minutes.'}
+          </span>
+          <button
+            type="button"
+            onClick={toggleRecording}
+            className="px-4 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+          >
+            Tap to resume
+          </button>
+        </div>
+      )}
+
+      {/* Calm Quota / Local Mode Fallback Banner */}
+      {quotaNotice && (
+        <div className="bg-[#F0FDFA] text-[#0F766E] px-4 py-3 rounded-2xl text-xs sm:text-sm font-medium">
+          {quotaNotice}
+        </div>
+      )}
+
+      {/* Gentle 15-minute low-quota heads-up */}
+      {isRecording &&
+        sessionMode === 'cloud' &&
+        remainingCloudSeconds !== null &&
+        remainingCloudSeconds > 0 &&
+        remainingCloudSeconds <= 900 && (
+          <div className="bg-[#FEF3C7] text-[#B45309] px-4 py-2.5 rounded-2xl text-xs font-medium tabular-nums">
+            {Math.max(1, Math.ceil(remainingCloudSeconds / 60))} mins of free cloud time left today.
+            Local mode will take over automatically afterward.
+          </div>
+        )}
 
       {/* 1-Hour Auto-Stop Notice */}
       {limitReachedNotice && (

@@ -16,6 +16,14 @@ export type LiveSpeechCallback = (
   translatedText?: string
 ) => void;
 export type RecorderErrorCallback = (errorMsg: string) => void;
+export type AutoPauseCallback = (reason: 'silence' | 'hidden') => void;
+
+export interface SessionStartInfo {
+  mode: 'cloud' | 'custom' | 'local';
+  remainingSeconds?: number;
+  dailyLimitSeconds?: number;
+  limitMessage?: string;
+}
 
 const TARGET_SAMPLE_RATE = 16000;
 const MIN_SPEECH_DURATION_SECONDS = 1.4;
@@ -23,6 +31,8 @@ const MAX_CHUNK_DURATION_SECONDS = 4.2;
 const OVERLAP_DURATION_SECONDS = 0.3;
 const SILENCE_RMS_THRESHOLD = 0.009;
 const PAUSE_SILENCE_FRAMES = 2;
+const AUTO_PAUSE_SILENCE_MS = 60_000; // 60 seconds of continuous silence pauses cloud stream
+const AUTO_PAUSE_HIDDEN_MS = 90_000; // 90 seconds hidden tab without speech pauses cloud stream
 
 export class ContinuousAudioRecorder {
   private stream: MediaStream | null = null;
@@ -42,26 +52,33 @@ export class ContinuousAudioRecorder {
   private hasSpokenInChunk = false;
   private hasSpokenInMediaChunk = false;
   private isRecordingState = false;
+  private lastSpeechDetectedAt = 0;
+  private silenceWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 
   private onChunk: AudioChunkCallback;
   private onLevel?: AudioLevelCallback;
   private onLiveSpeech?: LiveSpeechCallback;
   private onError?: RecorderErrorCallback;
+  private onAutoPause?: AutoPauseCallback;
 
   constructor(
     onChunk: AudioChunkCallback,
     onLevel?: AudioLevelCallback,
     onLiveSpeech?: LiveSpeechCallback,
-    onError?: RecorderErrorCallback
+    onError?: RecorderErrorCallback,
+    onAutoPause?: AutoPauseCallback
   ) {
     this.onChunk = onChunk;
     this.onLevel = onLevel;
     this.onLiveSpeech = onLiveSpeech;
     this.onError = onError;
+    this.onAutoPause = onAutoPause;
   }
 
-  public async start(): Promise<void> {
-    if (this.isRecordingState) return;
+  public async start(forceLocalMode = false): Promise<SessionStartInfo> {
+    if (this.isRecordingState) {
+      return { mode: 'local' };
+    }
 
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -91,17 +108,33 @@ export class ContinuousAudioRecorder {
     const maxChunkSamples = TARGET_SAMPLE_RATE * MAX_CHUNK_DURATION_SECONDS;
     const overlapSamples = TARGET_SAMPLE_RATE * OVERLAP_DURATION_SECONDS;
 
-    let sonioxKey = getStoredSonioxKey();
-    if (!sonioxKey && navigator.onLine !== false) {
-      const tempKey = await fetchTemporarySonioxKey();
-      if (tempKey) {
-        sonioxKey = tempKey;
+    let sonioxKey = forceLocalMode ? '' : getStoredSonioxKey();
+    let activeMode: 'cloud' | 'custom' | 'local' = sonioxKey ? 'custom' : 'local';
+    let remainingSeconds: number | undefined;
+    let dailyLimitSeconds: number | undefined;
+    let limitMessage: string | undefined;
+
+    if (!forceLocalMode && !sonioxKey && navigator.onLine !== false) {
+      const tempRes = await fetchTemporarySonioxKey();
+      if (tempRes.apiKey) {
+        sonioxKey = tempRes.apiKey;
+        activeMode = 'cloud';
+        remainingSeconds = tempRes.remainingSeconds;
+        dailyLimitSeconds = tempRes.dailyLimitSeconds;
+      } else if (tempRes.limitReached) {
+        activeMode = 'local';
+        remainingSeconds = 0;
+        dailyLimitSeconds = tempRes.dailyLimitSeconds;
+        limitMessage = tempRes.limitMessage;
       }
     }
 
-    const groqKey = getStoredGroqKey();
-    const useSoniox = Boolean(sonioxKey && navigator.onLine !== false);
-    const useGroqTurbo = Boolean(!useSoniox && groqKey && navigator.onLine !== false);
+    const groqKey = forceLocalMode ? '' : getStoredGroqKey();
+    const useSoniox = Boolean(!forceLocalMode && sonioxKey && navigator.onLine !== false);
+    const useGroqTurbo = Boolean(!forceLocalMode && !useSoniox && groqKey && navigator.onLine !== false);
+    if (useGroqTurbo) {
+      activeMode = 'custom';
+    }
 
     if (useSoniox) {
       this.startSonioxRealtimeStream(this.stream, sonioxKey);
@@ -112,11 +145,35 @@ export class ContinuousAudioRecorder {
       this.startNativeSpeechRecognition(false);
     }
 
+    this.lastSpeechDetectedAt = Date.now();
+
+    // Auto-pause watchdog: stops cloud billing if there's 60s of continuous silence or hidden tab
+    if (useSoniox || useGroqTurbo) {
+      this.silenceWatchdogTimer = setInterval(() => {
+        if (!this.isRecordingState) return;
+        const silentMs = Date.now() - this.lastSpeechDetectedAt;
+        const isHidden =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+        if (isHidden && silentMs >= AUTO_PAUSE_HIDDEN_MS) {
+          this.stop();
+          this.onAutoPause?.('hidden');
+        } else if (silentMs >= AUTO_PAUSE_SILENCE_MS) {
+          this.stop();
+          this.onAutoPause?.('silence');
+        }
+      }, 5000);
+    }
+
     this.processorNode.onaudioprocess = (event: AudioProcessingEvent) => {
       if (!this.isRecordingState) return;
 
       const inputChannel = event.inputBuffer.getChannelData(0);
       const instantRms = this.calculateRMS(inputChannel);
+
+      if (instantRms >= SILENCE_RMS_THRESHOLD) {
+        this.lastSpeechDetectedAt = Date.now();
+      }
 
       if (this.onLevel) {
         this.onLevel(Math.min(1, instantRms * 6));
@@ -198,6 +255,13 @@ export class ContinuousAudioRecorder {
 
     this.sourceNode.connect(this.processorNode);
     this.processorNode.connect(this.audioContext.destination);
+
+    return {
+      mode: activeMode,
+      remainingSeconds,
+      dailyLimitSeconds,
+      limitMessage
+    };
   }
 
   /**
@@ -452,6 +516,11 @@ export class ContinuousAudioRecorder {
   public stop(): void {
     this.isRecordingState = false;
     this.startNextMediaCycle = null;
+
+    if (this.silenceWatchdogTimer) {
+      clearInterval(this.silenceWatchdogTimer);
+      this.silenceWatchdogTimer = null;
+    }
 
     if (this.sonioxClient) {
       try {

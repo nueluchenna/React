@@ -1,8 +1,11 @@
+import { checkQuotaStatus, getOrCreateGuestIdentity } from './_quota.js';
+
 /**
  * Vercel Serverless Function: POST /api/soniox-token
  *
- * Mints a short-lived, single-use Soniox temporary WebSocket key capped at 1 hour (3600s)
- * using process.env.SONIOX_API_KEY so the master key is never exposed to browsers.
+ * Checks per-guest (60m/day) and global daily ($2/day) limits in Upstash Redis,
+ * then mints a short-lived, single-use Soniox temporary WebSocket key capped
+ * to the user's remaining allowance (max 60 mins).
  */
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -18,6 +21,21 @@ export default async function handler(req, res) {
   }
 
   try {
+    const { guestId, ipHash } = getOrCreateGuestIdentity(req, res);
+    const quota = await checkQuotaStatus(guestId, ipHash);
+
+    if (!quota.allowed) {
+      return res.status(429).json({
+        code: quota.code,
+        error: quota.message,
+        remainingSeconds: 0,
+        dailyLimitSeconds: quota.dailyLimitSeconds,
+        mode: 'local'
+      });
+    }
+
+    const sessionCapSeconds = Math.min(3600, Math.max(60, quota.remainingSeconds));
+
     const response = await fetch('https://api.soniox.com/v1/auth/temporary-api-key', {
       method: 'POST',
       headers: {
@@ -28,7 +46,7 @@ export default async function handler(req, res) {
         usage_type: 'transcribe_websocket',
         expires_in_seconds: 60,
         single_use: true,
-        max_session_duration_seconds: 3600
+        max_session_duration_seconds: sessionCapSeconds
       })
     });
 
@@ -44,7 +62,10 @@ export default async function handler(req, res) {
     return res.status(200).json({
       apiKey: data.api_key,
       expiresAt: data.expires_at,
-      maxDurationSeconds: 3600
+      remainingSeconds: quota.remainingSeconds,
+      dailyLimitSeconds: quota.dailyLimitSeconds,
+      quotaEnforced: quota.enforced,
+      mode: 'cloud'
     });
   } catch (err) {
     return res.status(500).json({
