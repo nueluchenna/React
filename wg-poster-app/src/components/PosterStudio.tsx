@@ -98,11 +98,11 @@ export function PosterStudio({
 
   const accentHex =
     room === 'all' || format === 'welcome_sheet'
-      ? '#D95D39'
+      ? '#2563EB'
       : CATEGORY_META[room].accentHex
   const softHex =
     room === 'all' || format === 'welcome_sheet'
-      ? '#FEF3EC'
+      ? '#EFF6FF'
       : CATEGORY_META[room].softHex
 
   const RoomIcon =
@@ -536,9 +536,9 @@ export function PosterStudio({
 
         {/* Right Live Print Preview */}
         <div className="print-only-wrapper lg:col-span-8">
-          <div className="no-print mb-2 flex items-center justify-between text-xs text-stone-500">
+          <div className="no-print mb-2 flex items-center justify-between text-xs text-[#526077] tabular-nums">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <Sparkles className="h-3.5 w-3.5 text-[#D95D39]" />
+              <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
               {t.posters.formats[format]} · {t.posters.themes[theme]} ·{' '}
               {t.posters.tones[tone]}
             </span>
@@ -572,8 +572,8 @@ export function PosterStudio({
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className={`flex items-center justify-between gap-3 p-4 ${themeClasses.ruleCard}`}>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500">
-                        <Wifi className="h-3.5 w-3.5 text-[#D95D39]" />
+                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#526077]">
+                        <Wifi className="h-3.5 w-3.5 text-[#2563EB]" />
                         <span>Wi-Fi / WLAN</span>
                       </div>
                       <p className="mt-1 font-mono text-sm font-bold text-stone-900">
@@ -638,7 +638,7 @@ export function PosterStudio({
                           key={rule.id ?? idx}
                           className={`flex items-start gap-3 p-3 ${themeClasses.ruleCard}`}
                         >
-                          <span className="font-display text-sm font-bold text-[#D95D39]">
+                          <span className="font-display text-sm font-bold text-[#2563EB] tabular-nums">
                             {idx + 1}.
                           </span>
                           <div className="min-w-0 flex-1">
@@ -675,7 +675,7 @@ export function PosterStudio({
               </div>
             </div>
           ) : activeRules.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-stone-300 bg-white/70 p-16 text-center text-sm text-stone-500">
+            <div className="rounded-3xl bg-[#F4F6F9] p-16 text-center text-sm text-[#526077]">
               {t.posters.emptyPoster}
             </div>
           ) : format === 'stickers' ? (
@@ -870,7 +870,7 @@ export function PosterStudio({
                               className={`inline-flex shrink-0 items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                                 theme === 'ink_saver'
                                   ? 'border border-black text-black'
-                                  : 'rounded-full bg-[#D95D39]/15 text-[#D95D39]'
+                                  : 'rounded-full bg-[#FEE2E2] text-[#BE123C]'
                               }`}
                             >
                               <Flag className="h-3 w-3" />

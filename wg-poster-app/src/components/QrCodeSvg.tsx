@@ -39,7 +39,7 @@ export function QrCodeSvg({
     return (
       <div
         style={{ width: size, height: size }}
-        className={`rounded border border-stone-300 bg-stone-100 ${className}`}
+        className={`rounded-xl bg-[#F4F6F9] ${className}`}
         aria-label={label}
       />
     )
