@@ -49,6 +49,7 @@ interface SettingsViewProps {
   monthlySavingsGoal: number;
   onSettingsChanged: () => void;
   onLoadDemoData: () => void;
+  onOpenImport: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -59,6 +60,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   monthlySavingsGoal,
   onSettingsChanged,
   onLoadDemoData,
+  onOpenImport,
   onShowToast,
 }) => {
   const [provider, setProvider] = useState<AIProvider>('openrouter');
@@ -876,6 +878,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="sm:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-white hover:bg-[#F8FAFC] transition text-left cursor-pointer"
+          >
+            <div>
+              <div className="font-semibold text-xs text-[#0B1221] flex items-center gap-1.5">
+                <FileSpreadsheet className="w-4 h-4 text-[#2563EB]" />
+                <span>Smart import (CSV, Spendee, bank export, or paste)</span>
+              </div>
+              <p className="text-[11px] text-[#7C8BA1] mt-0.5">
+                Auto-detects columns, normalizes categories, and skips duplicates
+              </p>
+            </div>
+            <Upload className="w-4 h-4 text-[#2563EB]" />
+          </button>
+
           <button
             type="button"
             onClick={() => void handleExportJSON()}

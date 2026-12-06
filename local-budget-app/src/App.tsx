@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Upload,
   ClipboardPaste,
+  FileSpreadsheet,
   X,
   RotateCcw,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ import { SettingsView } from './components/SettingsView';
 import { ManualEntryModal } from './components/ManualEntryModal';
 import { TransactionDetailModal } from './components/TransactionDetailModal';
 import { CameraCaptureModal } from './components/CameraCaptureModal';
+import { UniversalImportModal } from './components/UniversalImportModal';
 import { BuiltByTGB } from './components/BuiltByTGB';
 
 type NavTab = 'feed' | 'analytics' | 'queue' | 'settings';
@@ -46,6 +48,7 @@ export default function App() {
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [showAddActionMenu, setShowAddActionMenu] = useState(false);
 
   const [currency, setCurrency] = useState('EUR');
@@ -386,6 +389,7 @@ export default function App() {
             isSyncingQueue={isSyncingQueue}
             onSelectTransaction={(tx) => setSelectedTransaction(tx)}
             onOpenManualEntry={() => setShowManualModal(true)}
+            onOpenImport={() => setShowImportModal(true)}
             onOpenCamera={() => setShowCameraModal(true)}
             onTriggerFileUpload={() => fileInputRef.current?.click()}
             onPasteClipboard={handleClipboardButtonPaste}
@@ -427,6 +431,7 @@ export default function App() {
             monthlySavingsGoal={monthlySavingsGoal}
             onSettingsChanged={refreshSettings}
             onLoadDemoData={handleLoadDemo}
+            onOpenImport={() => setShowImportModal(true)}
             onShowToast={(msg) => pushToast({ type: 'synced', message: msg })}
           />
         )}
@@ -487,6 +492,18 @@ export default function App() {
             >
               <Plus className="w-4 h-4 text-[#2563EB]" />
               <span>Add manual transaction</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddActionMenu(false);
+                setShowImportModal(true);
+              }}
+              className="w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#0B1221] font-medium text-sm transition cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-[#2563EB]" />
+              <span>Import CSV / spreadsheet data</span>
             </button>
           </div>
         </div>
@@ -580,6 +597,20 @@ export default function App() {
         <CameraCaptureModal
           onCapture={(file) => void handleCameraCaptured(file)}
           onClose={() => setShowCameraModal(false)}
+        />
+      )}
+
+      {showImportModal && (
+        <UniversalImportModal
+          currency={currency}
+          existingTransactions={transactions}
+          onClose={() => setShowImportModal(false)}
+          onImported={(count) =>
+            pushToast({
+              type: 'synced',
+              message: `Imported ${count} transaction${count === 1 ? '' : 's'} into Manni.`,
+            })
+          }
         />
       )}
 

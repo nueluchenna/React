@@ -8,6 +8,7 @@ import {
   Camera,
   Upload,
   ClipboardPaste,
+  FileSpreadsheet,
   ChevronRight,
   AlertCircle,
   CheckCircle2,
@@ -30,6 +31,7 @@ interface TransactionFeedProps {
   isSyncingQueue: boolean;
   onSelectTransaction: (tx: Transaction) => void;
   onOpenManualEntry: () => void;
+  onOpenImport: () => void;
   onOpenCamera: () => void;
   onTriggerFileUpload: () => void;
   onPasteClipboard: () => void;
@@ -48,6 +50,7 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
   isSyncingQueue,
   onSelectTransaction,
   onOpenManualEntry,
+  onOpenImport,
   onOpenCamera,
   onTriggerFileUpload,
   onPasteClipboard,
@@ -199,6 +202,16 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
           >
             <ClipboardPaste className="w-4 h-4" />
             <span>Paste</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenImport}
+            title="Import CSV, TSV, Spendee, or bank export"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Import</span>
           </button>
         </div>
       </section>
