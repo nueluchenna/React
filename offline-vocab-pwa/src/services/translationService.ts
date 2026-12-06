@@ -1,4 +1,5 @@
 import { ClozePayload } from '../types/worker';
+import { getAuthAccessToken } from './authService';
 
 const SONIOX_KEY_STORAGE = 'techvocab_soniox_api_key';
 const SONIOX_MODEL_STORAGE = 'techvocab_soniox_model';
@@ -42,10 +43,15 @@ export interface TemporaryKeyResult {
  */
 export async function fetchTemporarySonioxKey(): Promise<TemporaryKeyResult> {
   try {
+    const token = await getAuthAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch('/api/soniox-token', {
       method: 'POST',
+      headers,
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -89,9 +95,13 @@ export interface HeartbeatResult {
  */
 export async function sendCloudHeartbeat(seconds = 60): Promise<HeartbeatResult> {
   try {
+    const token = await getAuthAccessToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
     const res = await fetch('/api/soniox-heartbeat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ seconds })
     });
     const data = await res.json().catch(() => ({}));

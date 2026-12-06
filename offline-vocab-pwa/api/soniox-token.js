@@ -1,11 +1,14 @@
-import { checkQuotaStatus, getOrCreateGuestIdentity } from './_quota.js';
+import {
+  checkQuotaStatus,
+  getOrCreateGuestIdentity,
+  verifySignedInUser
+} from './_quota.js';
 
 /**
  * Vercel Serverless Function: POST /api/soniox-token
  *
- * Checks per-guest (60m/day) and global daily ($2/day) limits in Upstash Redis,
- * then mints a short-lived, single-use Soniox temporary WebSocket key capped
- * to the user's remaining allowance (max 60 mins).
+ * - Signed-in users (verified via Supabase JWT): 180 mins/day + 100% global pool priority
+ * - Guests (HttpOnly cookie + IP hash): 60 mins/day + first 70% of global pool
  */
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -22,11 +25,15 @@ export default async function handler(req, res) {
 
   try {
     const { guestId, ipHash } = getOrCreateGuestIdentity(req, res);
-    const quota = await checkQuotaStatus(guestId, ipHash);
+    const signedInUser = await verifySignedInUser(req);
+    const identity = { guestId, ipHash, userId: signedInUser?.userId || null };
+
+    const quota = await checkQuotaStatus(identity);
 
     if (!quota.allowed) {
       return res.status(429).json({
         code: quota.code,
+        tier: quota.tier,
         error: quota.message,
         remainingSeconds: 0,
         dailyLimitSeconds: quota.dailyLimitSeconds,
@@ -62,6 +69,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       apiKey: data.api_key,
       expiresAt: data.expires_at,
+      tier: quota.tier,
       remainingSeconds: quota.remainingSeconds,
       dailyLimitSeconds: quota.dailyLimitSeconds,
       quotaEnforced: quota.enforced,

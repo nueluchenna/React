@@ -3,6 +3,8 @@ import { Mic, BookOpen } from 'lucide-react';
 import { useAIWorker } from './hooks/useAIWorker';
 import { useFSRSDeck } from './hooks/useFSRSDeck';
 import { useWakeLock } from './hooks/useWakeLock';
+import { useAuth } from './hooks/useAuth';
+import { AuthModal } from './components/auth/AuthModal';
 import { Header } from './components/layout/Header';
 import { ModelDownloadBar } from './components/layout/ModelDownloadBar';
 import { LiveRecorderBar } from './components/transcribe/LiveRecorderBar';
@@ -26,6 +28,9 @@ export function App() {
   const [interimSpeech, setInterimSpeech] = useState('');
   const [interimTranslation, setInterimTranslation] = useState('');
   const [isRecording, setIsRecording] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  const { user, isSignedIn, isAuthConfigured } = useAuth();
 
   // Live Lecture Room state (Host 1 stream -> Many Students free)
   const [roomMode, setRoomMode] = useState<'none' | 'host' | 'student'>('none');
@@ -216,6 +221,9 @@ export function App() {
         isTranslatorReady={isTranslatorReady}
         isTranscriberReady={isTranscriberReady}
         dueCount={dueCards.length}
+        user={user}
+        isAuthConfigured={isAuthConfigured}
+        onOpenAuth={() => setShowAuthModal(true)}
       />
 
       <ModelDownloadBar progress={modelProgress} isReady={isModelsReady} />
@@ -244,6 +252,9 @@ export function App() {
               onLeaveRoom={handleLeaveRoom}
               onRecordingChange={setIsRecording}
               isWakeLockActive={isWakeLockActive}
+              isSignedIn={isSignedIn}
+              isAuthConfigured={isAuthConfigured}
+              onOpenAuth={() => setShowAuthModal(true)}
             />
 
             <InteractiveTranscript
@@ -323,6 +334,12 @@ export function App() {
         pendingCloze={pendingCloze}
         onSaveCard={addCard}
         onClose={clearPendingCloze}
+      />
+
+      <AuthModal
+        isOpen={showAuthModal}
+        user={user}
+        onClose={() => setShowAuthModal(false)}
       />
     </div>
   );

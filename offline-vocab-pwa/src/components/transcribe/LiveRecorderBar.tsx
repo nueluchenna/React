@@ -52,6 +52,9 @@ interface LiveRecorderBarProps {
   onLeaveRoom: () => void;
   onRecordingChange?: (recording: boolean) => void;
   isWakeLockActive?: boolean;
+  isSignedIn?: boolean;
+  isAuthConfigured?: boolean;
+  onOpenAuth?: () => void;
 }
 
 export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
@@ -67,7 +70,10 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   onJoinRoom,
   onLeaveRoom,
   onRecordingChange,
-  isWakeLockActive
+  isWakeLockActive,
+  isSignedIn,
+  isAuthConfigured,
+  onOpenAuth
 }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -419,8 +425,17 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
 
       {/* Calm Quota / Local Mode Fallback Banner */}
       {quotaNotice && (
-        <div className="bg-[#F0FDFA] text-[#0F766E] px-4 py-3 rounded-2xl text-xs sm:text-sm font-medium">
-          {quotaNotice}
+        <div className="bg-[#F0FDFA] text-[#0F766E] px-4 py-3 rounded-2xl text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between gap-3">
+          <span>{quotaNotice}</span>
+          {!isSignedIn && isAuthConfigured && onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="px-4 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              Sign in (free)
+            </button>
+          )}
         </div>
       )}
 
@@ -430,9 +445,23 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
         remainingCloudSeconds !== null &&
         remainingCloudSeconds > 0 &&
         remainingCloudSeconds <= 900 && (
-          <div className="bg-[#FEF3C7] text-[#B45309] px-4 py-2.5 rounded-2xl text-xs font-medium tabular-nums">
-            {Math.max(1, Math.ceil(remainingCloudSeconds / 60))} mins of free cloud time left today.
-            Local mode will take over automatically afterward.
+          <div className="bg-[#FEF3C7] text-[#B45309] px-4 py-2.5 rounded-2xl text-xs font-medium tabular-nums flex flex-wrap items-center justify-between gap-2.5">
+            <span>
+              {Math.max(1, Math.ceil(remainingCloudSeconds / 60))} mins of{' '}
+              {isSignedIn ? 'cloud' : 'guest cloud'} time left today.
+              {!isSignedIn && isAuthConfigured
+                ? ' Sign in (free) to unlock 3 hrs/day + priority access.'
+                : ' Local mode will take over automatically afterward.'}
+            </span>
+            {!isSignedIn && isAuthConfigured && onOpenAuth && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="px-3.5 py-1 rounded-full bg-[#0B1221] hover:bg-[#1E293B] text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              >
+                Sign in (free)
+              </button>
+            )}
           </div>
         )}
 

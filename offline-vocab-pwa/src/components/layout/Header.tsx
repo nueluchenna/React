@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { User } from 'lucide-react';
+import { type AuthUser } from '../../services/authService';
 
 interface HeaderProps {
   activeView: 'transcribe' | 'review';
@@ -7,12 +9,18 @@ interface HeaderProps {
   isTranslatorReady?: boolean;
   isTranscriberReady?: boolean;
   dueCount: number;
+  user?: AuthUser | null;
+  isAuthConfigured?: boolean;
+  onOpenAuth?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   activeView,
   setActiveView,
-  dueCount
+  dueCount,
+  user,
+  isAuthConfigured,
+  onOpenAuth
 }) => {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -28,6 +36,8 @@ export const Header: React.FC<HeaderProps> = ({
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  const userLabel = user?.email ? user.email.split('@')[0].slice(0, 12) : 'Account';
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#F1F5F9]">
@@ -74,27 +84,45 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <span>Review</span>
             {dueCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold leading-none">
+              <span className="px-1.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold leading-none tabular-nums">
                 {dueCount}
               </span>
             )}
           </button>
         </nav>
 
-        {/* Compact Connection Status Pill */}
-        <div
-          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold ${
-            isOnline
-              ? 'bg-[#EBF0F5] text-[#0B1221]'
-              : 'bg-[#FEE2E2] text-[#BE123C]'
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              isOnline ? 'bg-[#0D9488]' : 'bg-[#BE123C]'
+        {/* Right Controls: Account Pill + Connection Status Pill */}
+        <div className="flex items-center gap-2">
+          {isAuthConfigured && onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                user
+                  ? 'bg-[#F0FDFA] text-[#0F766E] hover:bg-[#CCFBF1]'
+                  : 'bg-[#EBF0F5] text-[#0B1221] hover:bg-[#E1E8F0]'
+              }`}
+              title={user ? 'Priority tier (180 mins/day)' : 'Sign in free for 3 hrs/day'}
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>{user ? userLabel : 'Sign in'}</span>
+            </button>
+          )}
+
+          <div
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold ${
+              isOnline
+                ? 'bg-[#EBF0F5] text-[#0B1221]'
+                : 'bg-[#FEE2E2] text-[#BE123C]'
             }`}
-          />
-          <span>{isOnline ? 'Online' : 'Offline'}</span>
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isOnline ? 'bg-[#0D9488]' : 'bg-[#BE123C]'
+              }`}
+            />
+            <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline'}</span>
+          </div>
         </div>
       </div>
     </header>

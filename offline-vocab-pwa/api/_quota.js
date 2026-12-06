@@ -2,15 +2,26 @@ import crypto from 'crypto';
 
 const DEFAULT_GLOBAL_LIMIT_SECONDS = 60000; // 1,000 mins (~$2.00/day at $0.12/hr)
 const DEFAULT_GUEST_LIMIT_SECONDS = 3600; // 60 mins/day per guest device
+const DEFAULT_USER_LIMIT_SECONDS = 10800; // 180 mins/day per signed-in user
 const DEFAULT_IP_LIMIT_SECONDS = 18000; // 5 hrs/day per shared IP (campus Wi-Fi friendly)
+const DEFAULT_GUEST_POOL_RATIO = 0.7; // Guests use first 70%; final 30% reserved for signed-in users
 const TTL_SECONDS = 60 * 60 * 24; // 24h auto-expiry
 
 export function getQuotaConfig() {
+  const globalLimitSeconds =
+    Number(process.env.DAILY_GLOBAL_LIMIT_SECONDS) || DEFAULT_GLOBAL_LIMIT_SECONDS;
+  const guestPoolRatio =
+    Number(process.env.GUEST_POOL_RATIO) > 0 && Number(process.env.GUEST_POOL_RATIO) <= 1
+      ? Number(process.env.GUEST_POOL_RATIO)
+      : DEFAULT_GUEST_POOL_RATIO;
+
   return {
-    globalLimitSeconds:
-      Number(process.env.DAILY_GLOBAL_LIMIT_SECONDS) || DEFAULT_GLOBAL_LIMIT_SECONDS,
+    globalLimitSeconds,
+    guestPoolLimitSeconds: Math.floor(globalLimitSeconds * guestPoolRatio),
     guestLimitSeconds:
       Number(process.env.DAILY_GUEST_LIMIT_SECONDS) || DEFAULT_GUEST_LIMIT_SECONDS,
+    userLimitSeconds:
+      Number(process.env.DAILY_USER_LIMIT_SECONDS) || DEFAULT_USER_LIMIT_SECONDS,
     ipLimitSeconds:
       Number(process.env.DAILY_IP_LIMIT_SECONDS) || DEFAULT_IP_LIMIT_SECONDS
   };
@@ -62,6 +73,44 @@ function parseCookies(cookieHeader = '') {
   return cookies;
 }
 
+/**
+ * Verifies a Supabase Auth access token (if sent in Authorization: Bearer <jwt>)
+ * to identify a signed-in user for the 180m/day + 30% reserved priority pool tier.
+ */
+export async function verifySignedInUser(req) {
+  const authHeader = String(req.headers?.authorization || '');
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const accessToken = authHeader.slice(7).trim();
+  if (!accessToken) return null;
+
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    ''
+  ).replace(/\/$/, '');
+  const supabaseAnonKey =
+    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        apikey: supabaseAnonKey
+      }
+    });
+    if (!res.ok) return null;
+    const user = await res.json();
+    if (user?.id) {
+      return { userId: String(user.id), email: user.email || '' };
+    }
+  } catch {
+    // Fall back to guest identity on auth check error
+  }
+  return null;
+}
+
 export function getOrCreateGuestIdentity(req, res) {
   const cookies = parseCookies(req.headers?.cookie || '');
   let guestId = cookies['klar_gid'];
@@ -92,30 +141,82 @@ export function getOrCreateGuestIdentity(req, res) {
   return { guestId, ipHash };
 }
 
-function buildKeys(guestId, ipHash) {
+function buildKeys({ guestId, ipHash, userId }) {
   const date = getUtcDateKey();
   return {
     globalKey: `quota:global:${date}`,
+    userKey: userId ? `quota:user:${userId}:${date}` : null,
     guestKey: `quota:guest:cookie:${guestId}:${date}`,
     ipKey: `quota:guest:ip:${ipHash}:${date}`
   };
 }
 
-export async function checkQuotaStatus(guestId, ipHash) {
+export async function checkQuotaStatus(identity) {
   const cfg = getQuotaConfig();
+  const isSignedIn = Boolean(identity.userId);
+  const dailyLimitSeconds = isSignedIn ? cfg.userLimitSeconds : cfg.guestLimitSeconds;
 
   if (!isRedisConfigured()) {
     return {
       enforced: false,
       allowed: true,
-      remainingSeconds: cfg.guestLimitSeconds,
+      tier: isSignedIn ? 'user' : 'guest',
+      remainingSeconds: dailyLimitSeconds,
       globalRemainingSeconds: cfg.globalLimitSeconds,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      dailyLimitSeconds
     };
   }
 
-  const { globalKey, guestKey, ipKey } = buildKeys(guestId, ipHash);
+  const { globalKey, userKey, guestKey, ipKey } = buildKeys(identity);
 
+  if (isSignedIn && userKey) {
+    const [globalRaw, userRaw] = await Promise.all([
+      redisCommand(['GET', globalKey]),
+      redisCommand(['GET', userKey])
+    ]);
+
+    const globalUsed = Number(globalRaw) || 0;
+    const userUsed = Number(userRaw) || 0;
+    const globalRemaining = Math.max(0, cfg.globalLimitSeconds - globalUsed);
+    const userRemaining = Math.max(0, cfg.userLimitSeconds - userUsed);
+
+    if (globalRemaining <= 0) {
+      return {
+        enforced: true,
+        allowed: false,
+        tier: 'user',
+        code: 'GLOBAL_LIMIT_REACHED',
+        message: 'Daily free cloud pool is full — switched to local mode so you can keep translating.',
+        remainingSeconds: 0,
+        globalRemainingSeconds: 0,
+        dailyLimitSeconds
+      };
+    }
+
+    if (userRemaining <= 0) {
+      return {
+        enforced: true,
+        allowed: false,
+        tier: 'user',
+        code: 'USER_LIMIT_REACHED',
+        message: 'You reached your 3-hour daily cloud allowance — switched to local mode.',
+        remainingSeconds: 0,
+        globalRemainingSeconds: globalRemaining,
+        dailyLimitSeconds
+      };
+    }
+
+    return {
+      enforced: true,
+      allowed: true,
+      tier: 'user',
+      remainingSeconds: Math.min(userRemaining, globalRemaining),
+      globalRemainingSeconds: globalRemaining,
+      dailyLimitSeconds
+    };
+  }
+
+  // Guest tier: uses first 70% of daily global pool + 60 mins/day personal cap
   const [globalRaw, guestRaw, ipRaw] = await Promise.all([
     redisCommand(['GET', globalKey]),
     redisCommand(['GET', guestKey]),
@@ -127,6 +228,7 @@ export async function checkQuotaStatus(guestId, ipHash) {
   const ipUsed = Number(ipRaw) || 0;
 
   const globalRemaining = Math.max(0, cfg.globalLimitSeconds - globalUsed);
+  const guestPoolRemaining = Math.max(0, cfg.guestPoolLimitSeconds - globalUsed);
   const guestRemaining = Math.max(0, cfg.guestLimitSeconds - guestUsed);
   const ipRemaining = Math.max(0, cfg.ipLimitSeconds - ipUsed);
 
@@ -134,11 +236,26 @@ export async function checkQuotaStatus(guestId, ipHash) {
     return {
       enforced: true,
       allowed: false,
+      tier: 'guest',
       code: 'GLOBAL_LIMIT_REACHED',
       message: 'Daily free cloud pool is full — switched to local mode so you can keep translating.',
       remainingSeconds: 0,
       globalRemainingSeconds: 0,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      dailyLimitSeconds
+    };
+  }
+
+  if (guestPoolRemaining <= 0) {
+    return {
+      enforced: true,
+      allowed: false,
+      tier: 'guest',
+      code: 'GUEST_POOL_RESERVED',
+      message:
+        'Guest cloud pool is busy right now — sign in (free) for priority access, or keep translating in local mode.',
+      remainingSeconds: 0,
+      globalRemainingSeconds: globalRemaining,
+      dailyLimitSeconds
     };
   }
 
@@ -146,45 +263,98 @@ export async function checkQuotaStatus(guestId, ipHash) {
     return {
       enforced: true,
       allowed: false,
+      tier: 'guest',
       code: 'GUEST_LIMIT_REACHED',
-      message: 'You reached your 60-minute daily free cloud limit — switched to local mode.',
+      message:
+        'You reached your 60-min daily guest limit — sign in (free) to unlock 3 hrs/day, or continue in local mode.',
       remainingSeconds: 0,
       globalRemainingSeconds: globalRemaining,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      dailyLimitSeconds
     };
   }
 
   return {
     enforced: true,
     allowed: true,
-    remainingSeconds: Math.min(guestRemaining, globalRemaining, ipRemaining),
+    tier: 'guest',
+    remainingSeconds: Math.min(guestRemaining, guestPoolRemaining, ipRemaining),
     globalRemainingSeconds: globalRemaining,
-    dailyLimitSeconds: cfg.guestLimitSeconds
+    dailyLimitSeconds
   };
 }
 
-export async function recordUsageChunk(guestId, ipHash, seconds = 60) {
+export async function recordUsageChunk(identity, seconds = 60) {
   const cfg = getQuotaConfig();
+  const isSignedIn = Boolean(identity.userId);
+  const dailyLimitSeconds = isSignedIn ? cfg.userLimitSeconds : cfg.guestLimitSeconds;
   const safeSeconds = Math.max(10, Math.min(120, Math.round(Number(seconds) || 60)));
 
   if (!isRedisConfigured()) {
     return {
       enforced: false,
       allowed: true,
-      remainingSeconds: cfg.guestLimitSeconds,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      tier: isSignedIn ? 'user' : 'guest',
+      remainingSeconds: dailyLimitSeconds,
+      dailyLimitSeconds
     };
   }
 
-  const { globalKey, guestKey, ipKey } = buildKeys(guestId, ipHash);
+  const { globalKey, userKey, guestKey, ipKey } = buildKeys(identity);
 
+  if (isSignedIn && userKey) {
+    const [globalUsed, userUsed] = await Promise.all([
+      redisCommand(['INCRBY', globalKey, safeSeconds]),
+      redisCommand(['INCRBY', userKey, safeSeconds])
+    ]);
+
+    await Promise.all([
+      redisCommand(['EXPIRE', globalKey, TTL_SECONDS]),
+      redisCommand(['EXPIRE', userKey, TTL_SECONDS])
+    ]);
+
+    const globalRemaining = Math.max(0, cfg.globalLimitSeconds - (Number(globalUsed) || 0));
+    const userRemaining = Math.max(0, cfg.userLimitSeconds - (Number(userUsed) || 0));
+
+    if (globalRemaining <= 0) {
+      return {
+        enforced: true,
+        allowed: false,
+        tier: 'user',
+        code: 'GLOBAL_LIMIT_REACHED',
+        message: 'Daily free cloud pool is full — switched to local mode so you can keep translating.',
+        remainingSeconds: 0,
+        dailyLimitSeconds
+      };
+    }
+
+    if (userRemaining <= 0) {
+      return {
+        enforced: true,
+        allowed: false,
+        tier: 'user',
+        code: 'USER_LIMIT_REACHED',
+        message: 'You reached your 3-hour daily cloud allowance — switched to local mode.',
+        remainingSeconds: 0,
+        dailyLimitSeconds
+      };
+    }
+
+    return {
+      enforced: true,
+      allowed: true,
+      tier: 'user',
+      remainingSeconds: Math.min(userRemaining, globalRemaining),
+      dailyLimitSeconds
+    };
+  }
+
+  // Guest tier increment
   const [globalUsed, guestUsed, ipUsed] = await Promise.all([
     redisCommand(['INCRBY', globalKey, safeSeconds]),
     redisCommand(['INCRBY', guestKey, safeSeconds]),
     redisCommand(['INCRBY', ipKey, safeSeconds])
   ]);
 
-  // Ensure 24-hour TTL on all daily counters
   await Promise.all([
     redisCommand(['EXPIRE', globalKey, TTL_SECONDS]),
     redisCommand(['EXPIRE', guestKey, TTL_SECONDS]),
@@ -192,6 +362,7 @@ export async function recordUsageChunk(guestId, ipHash, seconds = 60) {
   ]);
 
   const globalRemaining = Math.max(0, cfg.globalLimitSeconds - (Number(globalUsed) || 0));
+  const guestPoolRemaining = Math.max(0, cfg.guestPoolLimitSeconds - (Number(globalUsed) || 0));
   const guestRemaining = Math.max(0, cfg.guestLimitSeconds - (Number(guestUsed) || 0));
   const ipRemaining = Math.max(0, cfg.ipLimitSeconds - (Number(ipUsed) || 0));
 
@@ -199,10 +370,24 @@ export async function recordUsageChunk(guestId, ipHash, seconds = 60) {
     return {
       enforced: true,
       allowed: false,
+      tier: 'guest',
       code: 'GLOBAL_LIMIT_REACHED',
       message: 'Daily free cloud pool is full — switched to local mode so you can keep translating.',
       remainingSeconds: 0,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      dailyLimitSeconds
+    };
+  }
+
+  if (guestPoolRemaining <= 0) {
+    return {
+      enforced: true,
+      allowed: false,
+      tier: 'guest',
+      code: 'GUEST_POOL_RESERVED',
+      message:
+        'Guest cloud pool is busy right now — sign in (free) for priority access, or keep translating in local mode.',
+      remainingSeconds: 0,
+      dailyLimitSeconds
     };
   }
 
@@ -210,17 +395,20 @@ export async function recordUsageChunk(guestId, ipHash, seconds = 60) {
     return {
       enforced: true,
       allowed: false,
+      tier: 'guest',
       code: 'GUEST_LIMIT_REACHED',
-      message: 'You reached your 60-minute daily free cloud limit — switched to local mode.',
+      message:
+        'You reached your 60-min daily guest limit — sign in (free) to unlock 3 hrs/day, or continue in local mode.',
       remainingSeconds: 0,
-      dailyLimitSeconds: cfg.guestLimitSeconds
+      dailyLimitSeconds
     };
   }
 
   return {
     enforced: true,
     allowed: true,
-    remainingSeconds: Math.min(guestRemaining, globalRemaining, ipRemaining),
-    dailyLimitSeconds: cfg.guestLimitSeconds
+    tier: 'guest',
+    remainingSeconds: Math.min(guestRemaining, guestPoolRemaining, ipRemaining),
+    dailyLimitSeconds
   };
 }
