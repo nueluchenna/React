@@ -2,21 +2,14 @@ import {
   checkMintRateLimit,
   checkQuotaStatus,
   getOrCreateGuestIdentity,
+  recordKpiCloudSeconds,
+  recordKpiEvent,
+  recordKpiSessionStart,
   recordUsageChunk,
   verifySameOrigin,
   verifySignedInUser
 } from './_quota.js';
 
-/**
- * Vercel Serverless Function: POST /api/soniox-token
- *
- * Security protections:
- * - Same-origin enforcement (blocks cross-origin & automated external calls)
- * - Per-identity mint rate limit (max 10/15m)
- * - Upfront 60s debit on mint so clients cannot bypass heartbeat metering
- * - Single-use 60s-expiry temporary key capped at remaining daily allowance (max 60m)
- * - Never leaks upstream API error details to client
- */
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -37,10 +30,16 @@ export default async function handler(req, res) {
   try {
     const { guestId, ipHash } = getOrCreateGuestIdentity(req, res);
     const signedInUser = await verifySignedInUser(req);
-    const identity = { guestId, ipHash, userId: signedInUser?.userId || null };
+    const identity = {
+      guestId,
+      ipHash,
+      userId: signedInUser?.userId || null,
+      email: signedInUser?.email || ''
+    };
 
     const withinMintRate = await checkMintRateLimit(identity);
     if (!withinMintRate) {
+      await recordKpiEvent('limit_hit', identity);
       return res.status(429).json({
         code: 'RATE_LIMITED',
         error: 'Too many sessions started recently — switched to local mode for a few minutes.',
@@ -51,6 +50,7 @@ export default async function handler(req, res) {
 
     const quota = await checkQuotaStatus(identity);
     if (!quota.allowed) {
+      await recordKpiEvent('limit_hit', identity);
       return res.status(429).json({
         code: quota.code,
         tier: quota.tier,
@@ -84,8 +84,12 @@ export default async function handler(req, res) {
       });
     }
 
-    // Deduct the first 60s upfront so skipping heartbeats can never yield free un-metered tokens
-    const afterMintQuota = await recordUsageChunk(identity, 60);
+    // Deduct first 60s upfront + log KPI session start & DAU
+    const [afterMintQuota] = await Promise.all([
+      recordUsageChunk(identity, 60),
+      recordKpiSessionStart(identity),
+      recordKpiCloudSeconds(identity, 60)
+    ]);
 
     const data = await response.json();
     return res.status(200).json({

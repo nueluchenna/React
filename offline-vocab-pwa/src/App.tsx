@@ -15,6 +15,7 @@ import { FlashcardPlayer } from './components/review/FlashcardPlayer';
 import { BuiltByTGB } from './components/BuiltByTGB';
 import { TranscriptSegment } from './types/flashcard';
 import { translateSingleText } from './services/translationService';
+import { trackKpiEvent } from './services/kpiService';
 import {
   generateRoomCode,
   broadcastLectureSentence,
@@ -166,11 +167,13 @@ export function App() {
     setRoomCode(newCode);
     setRoomMode('host');
     setIsRoomConnected(true);
+    trackKpiEvent('room_hosted');
   };
 
   const handleJoinRoom = (code: string) => {
     setRoomCode(code.trim().toUpperCase());
     setRoomMode('student');
+    trackKpiEvent('room_joined');
   };
 
   const handleLeaveRoom = () => {
@@ -271,6 +274,7 @@ export function App() {
             dueCards={dueCards}
             onGrade={async (card, grade) => {
               await submitGrade(card, grade);
+              trackKpiEvent('card_reviewed');
             }}
             onExit={() => setIsReviewingSession(false)}
           />
@@ -332,7 +336,10 @@ export function App() {
       <ContextCaptureModal
         isGenerating={isGeneratingCloze}
         pendingCloze={pendingCloze}
-        onSaveCard={addCard}
+        onSaveCard={async (payload) => {
+          await addCard(payload);
+          trackKpiEvent('card_saved');
+        }}
         onClose={clearPendingCloze}
       />
 

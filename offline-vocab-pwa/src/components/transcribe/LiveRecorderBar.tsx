@@ -28,6 +28,7 @@ import {
   setStoredGroqKey,
   sendCloudHeartbeat
 } from '../../services/translationService';
+import { trackKpiEvent } from '../../services/kpiService';
 
 const MAX_SESSION_SECONDS = 3600; // 1-hour hard limit per recording session
 
@@ -212,11 +213,15 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
             setAudioLevel(0);
             onLiveSpeechResult('', false);
             setPausedReason(reason);
+            trackKpiEvent('silence_pause');
           }
         );
         recorderRef.current = recorder;
         const startInfo = await recorder.start();
         setSessionMode(startInfo.mode);
+        if (startInfo.mode === 'local') {
+          trackKpiEvent('local_session');
+        }
         if (typeof startInfo.remainingSeconds === 'number') {
           setRemainingCloudSeconds(startInfo.remainingSeconds);
         }

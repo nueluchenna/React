@@ -469,3 +469,251 @@ export async function recordUsageChunk(identity, seconds = 60) {
     dailyLimitSeconds
   };
 }
+
+// ── KPI Analytics Helpers (30-day TTL in existing Upstash Redis) ─────────────
+const KPI_TTL_SECONDS = 60 * 60 * 24 * 30;
+const ALLOWED_KPI_EVENTS = new Set([
+  'card_saved',
+  'card_reviewed',
+  'room_hosted',
+  'room_joined',
+  'silence_pause',
+  'local_session',
+  'limit_hit'
+]);
+
+function getPastDateKeys(days = 7) {
+  const keys = [];
+  const now = new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    keys.push(d.toISOString().slice(0, 10));
+  }
+  return keys;
+}
+
+export async function recordKpiSessionStart(identity) {
+  if (!isRedisConfigured()) return;
+  const date = getUtcDateKey();
+  const sessionsKey = `kpi:sessions:${date}`;
+  const dauKey = identity.userId ? `kpi:dau:users:${date}` : `kpi:dau:guests:${date}`;
+  const actor = identity.userId || identity.guestId;
+
+  try {
+    await Promise.all([
+      redisCommand(['INCR', sessionsKey]),
+      redisCommand(['EXPIRE', sessionsKey, KPI_TTL_SECONDS]),
+      redisCommand(['SADD', dauKey, actor]),
+      redisCommand(['EXPIRE', dauKey, KPI_TTL_SECONDS])
+    ]);
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export async function recordKpiCloudSeconds(identity, seconds = 60) {
+  if (!isRedisConfigured()) return;
+  const date = getUtcDateKey();
+  const totalSecKey = `kpi:cloud_seconds:${date}`;
+  const tasks = [
+    redisCommand(['INCRBY', totalSecKey, seconds]),
+    redisCommand(['EXPIRE', totalSecKey, KPI_TTL_SECONDS])
+  ];
+
+  if (identity.userId) {
+    const label = identity.email || identity.userId.slice(0, 12);
+    const userRankKey = `kpi:user_seconds:${date}`;
+    tasks.push(
+      redisCommand(['ZINCRBY', userRankKey, seconds, label]),
+      redisCommand(['EXPIRE', userRankKey, KPI_TTL_SECONDS])
+    );
+  }
+
+  try {
+    await Promise.all(tasks);
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export async function recordKpiEvent(eventName, identity) {
+  if (!isRedisConfigured() || !ALLOWED_KPI_EVENTS.has(eventName)) return false;
+  const date = getUtcDateKey();
+  const eventKey = `kpi:event:${eventName}:${date}`;
+  const dauKey = identity.userId ? `kpi:dau:users:${date}` : `kpi:dau:guests:${date}`;
+  const actor = identity.userId || identity.guestId;
+
+  try {
+    await Promise.all([
+      redisCommand(['INCR', eventKey]),
+      redisCommand(['EXPIRE', eventKey, KPI_TTL_SECONDS]),
+      redisCommand(['SADD', dauKey, actor]),
+      redisCommand(['EXPIRE', dauKey, KPI_TTL_SECONDS])
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isAdminEmail(email) {
+  if (!email) return false;
+  const raw = String(process.env.ADMIN_EMAIL || '').trim();
+  if (!raw) return false;
+  const allowed = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(email.trim().toLowerCase());
+}
+
+export async function getAdminKpiSnapshot() {
+  const cfg = getQuotaConfig();
+  const dates = getPastDateKeys(7);
+  const today = dates[dates.length - 1];
+  const hourlyRateUsd = 0.12;
+
+  if (!isRedisConfigured()) {
+    return {
+      redisConfigured: false,
+      today: {
+        date: today,
+        cloudSeconds: 0,
+        cloudMinutes: 0,
+        estimatedCostUsd: 0,
+        dailyCapSeconds: cfg.globalLimitSeconds,
+        dailyCapUsd: Number(((cfg.globalLimitSeconds / 3600) * hourlyRateUsd).toFixed(2)),
+        capUsedPct: 0,
+        dauUsers: 0,
+        dauGuests: 0,
+        dauTotal: 0,
+        sessionsStarted: 0,
+        localSessions: 0,
+        cardsSaved: 0,
+        cardsReviewed: 0,
+        roomsHosted: 0,
+        roomsJoined: 0,
+        silencePauses: 0,
+        limitHits: 0
+      },
+      last7Days: dates.map((d) => ({
+        date: d,
+        cloudMinutes: 0,
+        costUsd: 0,
+        dauTotal: 0,
+        sessions: 0,
+        cardsSaved: 0
+      })),
+      topUsersToday: []
+    };
+  }
+
+  // Fetch today's detailed metrics + top signed-in users
+  const [
+    quotaGlobalRaw,
+    kpiCloudSecTodayRaw,
+    dauUsersTodayRaw,
+    dauGuestsTodayRaw,
+    sessionsTodayRaw,
+    localSessionsRaw,
+    cardsSavedRaw,
+    cardsReviewedRaw,
+    roomsHostedRaw,
+    roomsJoinedRaw,
+    silencePausesRaw,
+    limitHitsRaw,
+    topUsersRaw
+  ] = await Promise.all([
+    redisCommand(['GET', `quota:global:${today}`]),
+    redisCommand(['GET', `kpi:cloud_seconds:${today}`]),
+    redisCommand(['SCARD', `kpi:dau:users:${today}`]),
+    redisCommand(['SCARD', `kpi:dau:guests:${today}`]),
+    redisCommand(['GET', `kpi:sessions:${today}`]),
+    redisCommand(['GET', `kpi:event:local_session:${today}`]),
+    redisCommand(['GET', `kpi:event:card_saved:${today}`]),
+    redisCommand(['GET', `kpi:event:card_reviewed:${today}`]),
+    redisCommand(['GET', `kpi:event:room_hosted:${today}`]),
+    redisCommand(['GET', `kpi:event:room_joined:${today}`]),
+    redisCommand(['GET', `kpi:event:silence_pause:${today}`]),
+    redisCommand(['GET', `kpi:event:limit_hit:${today}`]),
+    redisCommand(['ZREVRANGE', `kpi:user_seconds:${today}`, '0', '9', 'WITHSCORES'])
+  ]);
+
+  const cloudSeconds = Math.max(Number(quotaGlobalRaw) || 0, Number(kpiCloudSecTodayRaw) || 0);
+  const cloudMinutes = Math.round(cloudSeconds / 60);
+  const estimatedCostUsd = Number(((cloudSeconds / 3600) * hourlyRateUsd).toFixed(3));
+  const dailyCapUsd = Number(((cfg.globalLimitSeconds / 3600) * hourlyRateUsd).toFixed(2));
+  const capUsedPct =
+    cfg.globalLimitSeconds > 0
+      ? Math.min(100, Math.round((cloudSeconds / cfg.globalLimitSeconds) * 100))
+      : 0;
+
+  const dauUsers = Number(dauUsersTodayRaw) || 0;
+  const dauGuests = Number(dauGuestsTodayRaw) || 0;
+
+  // Parse Redis ZREVRANGE WITHSCORES flat array [member, score, member, score, ...]
+  const topUsersToday = [];
+  if (Array.isArray(topUsersRaw)) {
+    for (let i = 0; i < topUsersRaw.length; i += 2) {
+      const email = String(topUsersRaw[i] || '');
+      const secs = Number(topUsersRaw[i + 1]) || 0;
+      if (email) {
+        topUsersToday.push({
+          email,
+          minutes: Math.max(1, Math.round(secs / 60)),
+          estCostUsd: Number(((secs / 3600) * hourlyRateUsd).toFixed(3))
+        });
+      }
+    }
+  }
+
+  // Fetch 7-day trend
+  const last7Days = await Promise.all(
+    dates.map(async (d) => {
+      const [secRaw, quotaRaw, uRaw, gRaw, sessRaw, cardRaw] = await Promise.all([
+        redisCommand(['GET', `kpi:cloud_seconds:${d}`]),
+        redisCommand(['GET', `quota:global:${d}`]),
+        redisCommand(['SCARD', `kpi:dau:users:${d}`]),
+        redisCommand(['SCARD', `kpi:dau:guests:${d}`]),
+        redisCommand(['GET', `kpi:sessions:${d}`]),
+        redisCommand(['GET', `kpi:event:card_saved:${d}`])
+      ]);
+      const secs = Math.max(Number(secRaw) || 0, Number(quotaRaw) || 0);
+      return {
+        date: d,
+        cloudMinutes: Math.round(secs / 60),
+        costUsd: Number(((secs / 3600) * hourlyRateUsd).toFixed(3)),
+        dauTotal: (Number(uRaw) || 0) + (Number(gRaw) || 0),
+        sessions: Number(sessRaw) || 0,
+        cardsSaved: Number(cardRaw) || 0
+      };
+    })
+  );
+
+  return {
+    redisConfigured: true,
+    today: {
+      date: today,
+      cloudSeconds,
+      cloudMinutes,
+      estimatedCostUsd,
+      dailyCapSeconds: cfg.globalLimitSeconds,
+      dailyCapUsd,
+      capUsedPct,
+      dauUsers,
+      dauGuests,
+      dauTotal: dauUsers + dauGuests,
+      sessionsStarted: Number(sessionsTodayRaw) || 0,
+      localSessions: Number(localSessionsRaw) || 0,
+      cardsSaved: Number(cardsSavedRaw) || 0,
+      cardsReviewed: Number(cardsReviewedRaw) || 0,
+      roomsHosted: Number(roomsHostedRaw) || 0,
+      roomsJoined: Number(roomsJoinedRaw) || 0,
+      silencePauses: Number(silencePausesRaw) || 0,
+      limitHits: Number(limitHitsRaw) || 0
+    },
+    last7Days,
+    topUsersToday
+  };
+}
+
