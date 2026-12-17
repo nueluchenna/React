@@ -8,6 +8,8 @@ export type ReviewGrade =
 
 export interface VocabFlashcard extends FSRSCard {
   id?: number;
+  syncId?: string;
+  updatedAt?: number;
   targetWord: string;
   translatedWord: string;
   originalSentence: string;
@@ -50,6 +52,8 @@ export interface LectureSummary {
 
 export interface SavedLecture {
   id?: number;
+  syncId?: string;
+  updatedAt?: number;
   title: string;
   createdAt: Date;
   durationSeconds: number;

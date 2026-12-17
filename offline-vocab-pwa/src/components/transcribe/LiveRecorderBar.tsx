@@ -53,6 +53,7 @@ interface LiveRecorderBarProps {
   onLeaveRoom: () => void;
   onRecordingChange?: (recording: boolean) => void;
   onSessionStopped?: (durationSeconds: number) => void;
+  onSaveNotesNow?: () => void;
   isWakeLockActive?: boolean;
   isSignedIn?: boolean;
   isAuthConfigured?: boolean;
@@ -73,6 +74,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   onLeaveRoom,
   onRecordingChange,
   onSessionStopped,
+  onSaveNotesNow,
   isWakeLockActive,
   isSignedIn,
   isAuthConfigured,
@@ -122,6 +124,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           recorderRef.current?.stop();
           setIsRecording(false);
           setAudioLevel(0);
+          onSessionStopped?.(MAX_SESSION_SECONDS);
           onLiveSpeechResult('', false);
           setLimitReachedNotice(true);
           return MAX_SESSION_SECONDS;
@@ -192,8 +195,9 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
       setIsRecording(false);
       setSessionMode(null);
       setAudioLevel(0);
-      onLiveSpeechResult('', false);
+      // Save BEFORE clearing interimSpeech so any in-progress spoken words are captured too!
       onSessionStopped?.(elapsedSeconds);
+      onLiveSpeechResult('', false);
     } else {
       setIsStarting(true);
       setElapsedSeconds(0);
@@ -214,6 +218,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
             setIsRecording(false);
             setSessionMode(null);
             setAudioLevel(0);
+            onSessionStopped?.(elapsedSeconds);
             onLiveSpeechResult('', false);
             setPausedReason(reason);
             trackKpiEvent('silence_pause');
@@ -402,14 +407,26 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
         </button>
 
         {hasTranscript && (
-          <button
-            type="button"
-            onClick={onClearTranscript}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] font-semibold text-sm transition cursor-pointer ml-auto"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Clear</span>
-          </button>
+          <div className="flex items-center gap-2 ml-auto">
+            {!isRecording && onSaveNotesNow && (
+              <button
+                type="button"
+                onClick={onSaveNotesNow}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F0FDFA] hover:bg-[#CCFBF1] text-[#0F766E] font-semibold text-sm transition cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                <span>Save notes</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClearTranscript}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] font-semibold text-sm transition cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Clear</span>
+            </button>
+          </div>
         )}
       </div>
 

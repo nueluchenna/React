@@ -8,6 +8,13 @@ import {
 } from '../types/flashcard';
 import { ClozePayload } from '../types/worker';
 
+function generateSyncId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sync-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export class VocabDatabase extends Dexie {
   flashcards!: Table<VocabFlashcard, number>;
   lectures!: Table<SavedLecture, number>;
@@ -21,18 +28,24 @@ export class VocabDatabase extends Dexie {
       flashcards: '++id, due, state, targetWord, createdAt',
       lectures: '++id, createdAt, title'
     });
+    this.version(3).stores({
+      flashcards: '++id, syncId, due, state, targetWord, createdAt, updatedAt',
+      lectures: '++id, syncId, createdAt, title, updatedAt'
+    });
   }
 }
 
 export const db = new VocabDatabase();
 const scheduler = fsrs();
 
-export async function saveNewFlashcard(payload: ClozePayload): Promise<number> {
+export async function saveNewFlashcard(payload: ClozePayload): Promise<VocabFlashcard> {
   const now = new Date();
   const baseCard = createEmptyCard(now);
 
   const newCard: VocabFlashcard = {
     ...baseCard,
+    syncId: generateSyncId(),
+    updatedAt: now.getTime(),
     targetWord: payload.targetWord,
     translatedWord: payload.translatedWord,
     originalSentence: payload.originalSentence,
@@ -42,7 +55,8 @@ export async function saveNewFlashcard(payload: ClozePayload): Promise<number> {
     createdAt: now
   };
 
-  return await db.flashcards.add(newCard);
+  const id = await db.flashcards.add(newCard);
+  return { ...newCard, id };
 }
 
 export async function gradeFlashcard(
@@ -59,7 +73,9 @@ export async function gradeFlashcard(
 
   const updatedRecord: VocabFlashcard = {
     ...card,
-    ...updatedFSRSCard
+    ...updatedFSRSCard,
+    syncId: card.syncId || generateSyncId(),
+    updatedAt: now.getTime()
   };
 
   await db.flashcards.put(updatedRecord);
@@ -106,20 +122,31 @@ export function categorizeCards(cards: VocabFlashcard[]) {
 
 export async function saveLectureRecord(
   lecture: Omit<SavedLecture, 'id'>
-): Promise<number> {
-  return await db.lectures.add(lecture);
+): Promise<SavedLecture> {
+  const record: Omit<SavedLecture, 'id'> = {
+    ...lecture,
+    syncId: lecture.syncId || generateSyncId(),
+    updatedAt: Date.now()
+  };
+  const id = await db.lectures.add(record);
+  return { ...record, id };
 }
 
 export async function updateLectureSummary(
   lectureId: number,
   summary: LectureSummary
-): Promise<void> {
+): Promise<SavedLecture | undefined> {
+  const updatedAt = Date.now();
   await db.lectures.update(lectureId, {
     title: summary.title || undefined,
-    summary
+    summary,
+    updatedAt
   });
+  return await db.lectures.get(lectureId);
 }
 
-export async function deleteLectureRecord(lectureId: number): Promise<void> {
+export async function deleteLectureRecord(lectureId: number): Promise<string | undefined> {
+  const existing = await db.lectures.get(lectureId);
   await db.lectures.delete(lectureId);
+  return existing?.syncId;
 }

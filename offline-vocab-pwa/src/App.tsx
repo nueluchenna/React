@@ -34,6 +34,11 @@ import {
   broadcastLectureSentence,
   subscribeToLectureRoom
 } from './services/roomBroadcastService';
+import {
+  syncAllWithCloud,
+  pushLectureToCloud,
+  deleteLectureFromCloud
+} from './services/cloudSyncService';
 
 export function App() {
   const [activeView, setActiveView] = useState<'transcribe' | 'notes' | 'review'>('transcribe');
@@ -89,12 +94,34 @@ export function App() {
     addCard,
     submitGrade,
     deleteCard
-  } = useFSRSDeck();
+  } = useFSRSDeck(user?.id);
 
   const savedLectures =
     useLiveQuery(() => db.lectures.orderBy('createdAt').reverse().toArray(), []) || [];
 
   const combinedSegments = [...transcriptSegments, ...manualSegments];
+
+  const latestTranscriptRef = useRef({
+    combinedSegments,
+    interimSpeech,
+    interimTranslation
+  });
+  latestTranscriptRef.current = {
+    combinedSegments,
+    interimSpeech,
+    interimTranslation
+  };
+
+  // Two-way sync flashcards & lecture notes across all signed-in devices
+  useEffect(() => {
+    if (!user?.id) return;
+    void syncAllWithCloud(user.id);
+    const handleOnline = () => {
+      void syncAllWithCloud(user.id);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [user?.id]);
 
   // Keep the screen awake automatically while live transcription, room watching, or translation is active
   const isWakeLockActive = useWakeLock(
@@ -189,27 +216,49 @@ export function App() {
     };
   }, [roomMode, roomCode, appendSentenceSegment]);
 
-  const handleGenerateSummary = useCallback(async (lecture: SavedLecture) => {
-    if (!lecture.id) return;
-    setIsSummarizingId(lecture.id);
-    try {
-      const summary = await generateLectureSummary(lecture.entries, new Date(lecture.createdAt));
-      await updateLectureSummary(lecture.id, summary);
-      setSavedLectureBanner((prev) =>
-        prev && prev.id === lecture.id
-          ? { id: lecture.id!, status: 'ready', title: summary.title }
-          : prev
-      );
-    } finally {
-      setIsSummarizingId(null);
-    }
-  }, []);
+  const handleGenerateSummary = useCallback(
+    async (lecture: SavedLecture) => {
+      if (!lecture.id) return;
+      setIsSummarizingId(lecture.id);
+      try {
+        const summary = await generateLectureSummary(lecture.entries, new Date(lecture.createdAt));
+        const updated = await updateLectureSummary(lecture.id, summary);
+        if (user?.id && updated) {
+          void pushLectureToCloud(user.id, updated);
+        }
+        setSavedLectureBanner((prev) =>
+          prev && prev.id === lecture.id
+            ? { id: lecture.id!, status: 'ready', title: summary.title }
+            : prev
+        );
+      } finally {
+        setIsSummarizingId(null);
+      }
+    },
+    [user?.id]
+  );
+
+  const handleDeleteLecture = useCallback(
+    async (id: number) => {
+      const syncId = await deleteLectureRecord(id);
+      if (user?.id && syncId) {
+        void deleteLectureFromCloud(user.id, syncId);
+      }
+    },
+    [user?.id]
+  );
 
   // Automatically save the timestamped lecture and build a Google Meet-style summary when Stop is tapped
   const handleSessionStopped = useCallback(
     async (durationSeconds: number) => {
+      const {
+        combinedSegments: segs,
+        interimSpeech: pendingSpeech,
+        interimTranslation: pendingTranslation
+      } = latestTranscriptRef.current;
+
       const entries: LectureTranscriptEntry[] = [];
-      for (const seg of combinedSegments) {
+      for (const seg of segs) {
         for (const s of seg.sentences) {
           const ts = s.timestamp || seg.timestamp || Date.now();
           entries.push({
@@ -222,6 +271,23 @@ export function App() {
             english: s.translatedText || ''
           });
         }
+      }
+
+      // Flush any un-finalized live text so short recordings or mid-sentence stops still save
+      const trimmedPending = pendingSpeech.trim();
+      if (trimmedPending) {
+        const nowMs = Date.now();
+        const trimmedPendingEn = pendingTranslation.trim();
+        entries.push({
+          timestamp: nowMs,
+          timeLabel: new Date(nowMs).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          german: trimmedPending,
+          english: trimmedPendingEn
+        });
+        appendSentenceSegment(trimmedPending, 'speech', trimmedPendingEn || undefined);
       }
 
       if (entries.length === 0) return;
@@ -239,13 +305,18 @@ export function App() {
         entries
       };
 
-      const id = await saveLectureRecord(newLecture);
-      setSavedLectureBanner({ id, status: 'saving', title: defaultTitle });
+      const saved = await saveLectureRecord(newLecture);
+      if (user?.id) {
+        void pushLectureToCloud(user.id, saved);
+      }
 
-      // Generate AI summary in the background
-      void handleGenerateSummary({ ...newLecture, id });
+      if (saved.id) {
+        setSavedLectureBanner({ id: saved.id, status: 'saving', title: defaultTitle });
+        // Generate AI summary in the background
+        void handleGenerateSummary(saved);
+      }
     },
-    [combinedSegments, handleGenerateSummary]
+    [appendSentenceSegment, handleGenerateSummary, user?.id]
   );
 
   const handleStartHostingRoom = () => {
@@ -359,7 +430,8 @@ export function App() {
               onLiveSpeechResult={handleLiveSpeechResult}
               onManualSentenceSubmit={handleManualSentenceSubmit}
               onClearTranscript={handleClearAllTranscripts}
-              hasTranscript={combinedSegments.length > 0}
+              onSaveNotesNow={() => void handleSessionStopped(0)}
+              hasTranscript={combinedSegments.length > 0 || Boolean(interimSpeech.trim())}
               roomMode={roomMode}
               roomCode={roomCode}
               isRoomConnected={isRoomConnected}
@@ -390,7 +462,7 @@ export function App() {
             isSummarizingId={isSummarizingId}
             onSelectLecture={setSelectedLectureId}
             onGenerateSummary={handleGenerateSummary}
-            onDeleteLecture={deleteLectureRecord}
+            onDeleteLecture={handleDeleteLecture}
             onWordSelect={(word, sentence, existingTranslation) =>
               requestClozeGeneration(word, sentence, existingTranslation)
             }
