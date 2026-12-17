@@ -1,4 +1,5 @@
 import { AlertCircle } from 'lucide-react'
+import { Analytics } from '@vercel/analytics/react'
 import { useEffect, useMemo, useState } from 'react'
 import { BuiltByTGB } from './components/BuiltByTGB'
 import { Header } from './components/Header'
@@ -232,6 +233,7 @@ export function App() {
       </main>
 
       <BuiltByTGB className="pb-20 md:pb-6" />
+      <Analytics />
     </div>
   )
 }

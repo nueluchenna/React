@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   ArrowUpRight,
   MessageSquarePlus,
@@ -341,6 +342,8 @@ export default function App() {
           <BuiltByTGB hubUrl={TGB_CONFIG.instagramUrl} />
         </div>
       </div>
+
+      <Analytics />
     </div>
   );
 }
