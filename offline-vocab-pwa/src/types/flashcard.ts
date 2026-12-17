@@ -21,6 +21,7 @@ export interface SentenceBlock {
   sentenceId: string;
   rawText: string;
   translatedText?: string;
+  timestamp?: number;
   words: string[];
 }
 
@@ -28,4 +29,30 @@ export interface TranscriptSegment {
   chunkId: string;
   timestamp: number;
   sentences: SentenceBlock[];
+}
+
+export interface LectureTranscriptEntry {
+  timestamp: number;
+  timeLabel: string;
+  german: string;
+  english: string;
+}
+
+export interface LectureSummary {
+  title: string;
+  overview: string;
+  keyPoints: string[];
+  actionItems: string[];
+  keyTerms: Array<{ term: string; meaning: string }>;
+  generatedAt: Date;
+  source: 'ai' | 'local';
+}
+
+export interface SavedLecture {
+  id?: number;
+  title: string;
+  createdAt: Date;
+  durationSeconds: number;
+  entries: LectureTranscriptEntry[];
+  summary?: LectureSummary;
 }

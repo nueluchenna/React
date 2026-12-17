@@ -254,14 +254,22 @@ export const InteractiveTranscript: React.FC<InteractiveTranscriptProps> = ({
                       key={sentence.sentenceId}
                       className={`flex items-start gap-2.5 rounded-2xl bg-white shadow-[0_1px_2px_rgba(11,18,33,0.04)] ${sizeStyle.rowPad}`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => ttsService.speakGerman(sentence.rawText)}
-                        title="Listen to sentence in German"
-                        className="mt-0.5 w-7 h-7 rounded-full bg-[#EBF0F5] hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex flex-col items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => ttsService.speakGerman(sentence.rawText)}
+                          title="Listen to sentence in German"
+                          className="mt-0.5 w-7 h-7 rounded-full bg-[#EBF0F5] hover:bg-[#2563EB] text-[#0B1221] hover:text-white flex items-center justify-center transition cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-[10px] font-medium tabular-nums text-[#7C8BA1]">
+                          {new Date(sentence.timestamp || segment.timestamp).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
 
                       <div className="flex-1 space-y-1 min-w-0">
                         {/* Clickable German Sentence Tokens */}

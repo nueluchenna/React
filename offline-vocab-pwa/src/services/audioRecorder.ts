@@ -347,18 +347,15 @@ export class ContinuousAudioRecorder {
               (hasSentenceEndPunctuation && wordCount >= 3) ||
               wordCount >= 16)
           ) {
-            const bestEnglish = (accumulatedEnglish + interimEnglish).trim();
-            this.onLiveSpeech(
-              cleanFinalGerman,
-              true,
-              bestEnglish || undefined
-            );
+            // Pass undefined so App.tsx translates this exact German sentence 1-to-1,
+            // preventing Soniox's async translation token lag from drifting onto the next sentence.
+            this.onLiveSpeech(cleanFinalGerman, true, undefined);
             accumulatedGerman = '';
             accumulatedEnglish = '';
           }
 
           const liveGerman = (accumulatedGerman + interimGerman).trim();
-          const liveEnglish = (accumulatedEnglish + interimEnglish).trim();
+          const liveEnglish = interimEnglish.trim();
           if (liveGerman) {
             this.onLiveSpeech(liveGerman, false, liveEnglish || undefined);
           }

@@ -1,16 +1,25 @@
 import Dexie, { type Table } from 'dexie';
 import { createEmptyCard, fsrs, Rating, State } from 'ts-fsrs';
-import { VocabFlashcard, ReviewGrade } from '../types/flashcard';
+import {
+  VocabFlashcard,
+  ReviewGrade,
+  SavedLecture,
+  LectureSummary
+} from '../types/flashcard';
 import { ClozePayload } from '../types/worker';
 
 export class VocabDatabase extends Dexie {
   flashcards!: Table<VocabFlashcard, number>;
+  lectures!: Table<SavedLecture, number>;
 
   constructor() {
     super('OfflineVocabDatabase');
     this.version(1).stores({
-      // Index id, due date, FSRS state, and targetWord for fast local queries
       flashcards: '++id, due, state, targetWord, createdAt'
+    });
+    this.version(2).stores({
+      flashcards: '++id, due, state, targetWord, createdAt',
+      lectures: '++id, createdAt, title'
     });
   }
 }
@@ -18,10 +27,6 @@ export class VocabDatabase extends Dexie {
 export const db = new VocabDatabase();
 const scheduler = fsrs();
 
-/**
- * Creates a brand-new FSRS flashcard from the AI worker's Cloze output
- * and stores it in IndexedDB.
- */
 export async function saveNewFlashcard(payload: ClozePayload): Promise<number> {
   const now = new Date();
   const baseCard = createEmptyCard(now);
@@ -40,10 +45,6 @@ export async function saveNewFlashcard(payload: ClozePayload): Promise<number> {
   return await db.flashcards.add(newCard);
 }
 
-/**
- * Calculates the next FSRS review interval based on the user's rating
- * (Again, Hard, Good, Easy) and updates the card in IndexedDB.
- */
 export async function gradeFlashcard(
   card: VocabFlashcard,
   grade: ReviewGrade
@@ -65,10 +66,6 @@ export async function gradeFlashcard(
   return updatedRecord;
 }
 
-/**
- * Returns preview intervals (e.g., "10m", "4d") for the 4 grading buttons
- * on the back of the currently active flashcard.
- */
 export function getNextIntervalPreviews(card: VocabFlashcard): Record<ReviewGrade, string> {
   const now = new Date();
   const preview = scheduler.repeat(card, now);
@@ -90,9 +87,6 @@ export function getNextIntervalPreviews(card: VocabFlashcard): Record<ReviewGrad
   };
 }
 
-/**
- * Helper to categorize due counts for the Review Dashboard
- */
 export function categorizeCards(cards: VocabFlashcard[]) {
   const now = new Date();
   const dueCards = cards.filter((c) => new Date(c.due) <= now);
@@ -106,4 +100,26 @@ export function categorizeCards(cards: VocabFlashcard[]) {
     reviewCount: dueCards.filter((c) => c.state === State.Review).length,
     totalSaved: cards.length
   };
+}
+
+// ── Saved Lecture Transcripts & Summaries ────────────────────────────────────
+
+export async function saveLectureRecord(
+  lecture: Omit<SavedLecture, 'id'>
+): Promise<number> {
+  return await db.lectures.add(lecture);
+}
+
+export async function updateLectureSummary(
+  lectureId: number,
+  summary: LectureSummary
+): Promise<void> {
+  await db.lectures.update(lectureId, {
+    title: summary.title || undefined,
+    summary
+  });
+}
+
+export async function deleteLectureRecord(lectureId: number): Promise<void> {
+  await db.lectures.delete(lectureId);
 }

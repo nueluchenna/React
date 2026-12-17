@@ -52,6 +52,7 @@ interface LiveRecorderBarProps {
   onJoinRoom: (code: string) => void;
   onLeaveRoom: () => void;
   onRecordingChange?: (recording: boolean) => void;
+  onSessionStopped?: (durationSeconds: number) => void;
   isWakeLockActive?: boolean;
   isSignedIn?: boolean;
   isAuthConfigured?: boolean;
@@ -71,6 +72,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   onJoinRoom,
   onLeaveRoom,
   onRecordingChange,
+  onSessionStopped,
   isWakeLockActive,
   isSignedIn,
   isAuthConfigured,
@@ -191,6 +193,7 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
       setSessionMode(null);
       setAudioLevel(0);
       onLiveSpeechResult('', false);
+      onSessionStopped?.(elapsedSeconds);
     } else {
       setIsStarting(true);
       setElapsedSeconds(0);

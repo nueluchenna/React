@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Mic, BookOpen } from 'lucide-react';
+import { Mic, BookOpen, FileText, Sparkles } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useAIWorker } from './hooks/useAIWorker';
 import { useFSRSDeck } from './hooks/useFSRSDeck';
 import { useWakeLock } from './hooks/useWakeLock';
@@ -12,9 +13,21 @@ import { InteractiveTranscript } from './components/transcribe/InteractiveTransc
 import { ContextCaptureModal } from './components/transcribe/ContextCaptureModal';
 import { DeckDashboard } from './components/review/DeckDashboard';
 import { FlashcardPlayer } from './components/review/FlashcardPlayer';
+import { LectureHistory } from './components/lectures/LectureHistory';
 import { BuiltByTGB } from './components/BuiltByTGB';
-import { TranscriptSegment } from './types/flashcard';
+import {
+  TranscriptSegment,
+  SavedLecture,
+  LectureTranscriptEntry
+} from './types/flashcard';
+import {
+  db,
+  saveLectureRecord,
+  updateLectureSummary,
+  deleteLectureRecord
+} from './db/database';
 import { translateSingleText } from './services/translationService';
+import { generateLectureSummary } from './services/lectureSummaryService';
 import { trackKpiEvent } from './services/kpiService';
 import {
   generateRoomCode,
@@ -23,13 +36,22 @@ import {
 } from './services/roomBroadcastService';
 
 export function App() {
-  const [activeView, setActiveView] = useState<'transcribe' | 'review'>('transcribe');
+  const [activeView, setActiveView] = useState<'transcribe' | 'notes' | 'review'>('transcribe');
   const [isReviewingSession, setIsReviewingSession] = useState(false);
   const [manualSegments, setManualSegments] = useState<TranscriptSegment[]>([]);
   const [interimSpeech, setInterimSpeech] = useState('');
   const [interimTranslation, setInterimTranslation] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+
+  // Saved Lectures & AI Summary state
+  const [selectedLectureId, setSelectedLectureId] = useState<number | null>(null);
+  const [isSummarizingId, setIsSummarizingId] = useState<number | null>(null);
+  const [savedLectureBanner, setSavedLectureBanner] = useState<{
+    id: number;
+    status: 'saving' | 'ready';
+    title: string;
+  } | null>(null);
 
   const { user, isSignedIn, isAuthConfigured } = useAuth();
 
@@ -69,6 +91,9 @@ export function App() {
     deleteCard
   } = useFSRSDeck();
 
+  const savedLectures =
+    useLiveQuery(() => db.lectures.orderBy('createdAt').reverse().toArray(), []) || [];
+
   const combinedSegments = [...transcriptSegments, ...manualSegments];
 
   // Keep the screen awake automatically while live transcription, room watching, or translation is active
@@ -99,7 +124,8 @@ export function App() {
 
   const appendSentenceSegment = useCallback(
     (text: string, prefix = 'manual', preTranslatedText?: string, fromBroadcast = false) => {
-      const chunkId = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const nowMs = Date.now();
+      const chunkId = `${prefix}-${nowMs}-${Math.random().toString(36).slice(2, 6)}`;
       const rawSentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text])
         .map((s) => s.trim())
         .filter(Boolean);
@@ -107,6 +133,7 @@ export function App() {
       const sentences = rawSentences.map((rawText, idx) => ({
         sentenceId: `${chunkId}-s${idx}`,
         rawText,
+        timestamp: nowMs,
         translatedText:
           rawSentences.length === 1 && preTranslatedText ? preTranslatedText : undefined,
         words: rawText.split(/\s+/).filter(Boolean)
@@ -115,7 +142,7 @@ export function App() {
       if (sentences.length > 0) {
         setManualSegments((prev) => [
           ...prev,
-          { chunkId, timestamp: Date.now(), sentences }
+          { chunkId, timestamp: nowMs, sentences }
         ]);
 
         sentences.forEach(async (s) => {
@@ -161,6 +188,65 @@ export function App() {
       unsubscribe();
     };
   }, [roomMode, roomCode, appendSentenceSegment]);
+
+  const handleGenerateSummary = useCallback(async (lecture: SavedLecture) => {
+    if (!lecture.id) return;
+    setIsSummarizingId(lecture.id);
+    try {
+      const summary = await generateLectureSummary(lecture.entries, new Date(lecture.createdAt));
+      await updateLectureSummary(lecture.id, summary);
+      setSavedLectureBanner((prev) =>
+        prev && prev.id === lecture.id
+          ? { id: lecture.id!, status: 'ready', title: summary.title }
+          : prev
+      );
+    } finally {
+      setIsSummarizingId(null);
+    }
+  }, []);
+
+  // Automatically save the timestamped lecture and build a Google Meet-style summary when Stop is tapped
+  const handleSessionStopped = useCallback(
+    async (durationSeconds: number) => {
+      const entries: LectureTranscriptEntry[] = [];
+      for (const seg of combinedSegments) {
+        for (const s of seg.sentences) {
+          const ts = s.timestamp || seg.timestamp || Date.now();
+          entries.push({
+            timestamp: ts,
+            timeLabel: new Date(ts).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            }),
+            german: s.rawText,
+            english: s.translatedText || ''
+          });
+        }
+      }
+
+      if (entries.length === 0) return;
+
+      const createdAt = new Date();
+      const defaultTitle = `Lecture · ${createdAt.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric'
+      })}, ${createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+      const newLecture: Omit<SavedLecture, 'id'> = {
+        title: defaultTitle,
+        createdAt,
+        durationSeconds: Math.max(durationSeconds, 1),
+        entries
+      };
+
+      const id = await saveLectureRecord(newLecture);
+      setSavedLectureBanner({ id, status: 'saving', title: defaultTitle });
+
+      // Generate AI summary in the background
+      void handleGenerateSummary({ ...newLecture, id });
+    },
+    [combinedSegments, handleGenerateSummary]
+  );
 
   const handleStartHostingRoom = () => {
     const newCode = generateRoomCode();
@@ -210,6 +296,7 @@ export function App() {
     setManualSegments([]);
     setInterimSpeech('');
     setInterimTranslation('');
+    setSavedLectureBanner(null);
   };
 
   return (
@@ -219,11 +306,13 @@ export function App() {
         setActiveView={(view) => {
           setActiveView(view);
           setIsReviewingSession(false);
+          if (view !== 'notes') setSelectedLectureId(null);
         }}
         isModelsReady={isModelsReady}
         isTranslatorReady={isTranslatorReady}
         isTranscriberReady={isTranscriberReady}
         dueCount={dueCards.length}
+        notesCount={savedLectures.length}
         user={user}
         isAuthConfigured={isAuthConfigured}
         onOpenAuth={() => setShowAuthModal(true)}
@@ -235,6 +324,30 @@ export function App() {
         {workerError && (
           <div className="bg-[#FEE2E2] text-[#BE123C] px-4 py-3 rounded-2xl text-xs font-medium">
             {workerError}
+          </div>
+        )}
+
+        {activeView === 'transcribe' && savedLectureBanner && (
+          <div className="bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#1D4ED8]">
+              <Sparkles className="w-4 h-4 text-[#2563EB] shrink-0" />
+              <span>
+                {savedLectureBanner.status === 'saving'
+                  ? 'Lecture saved! Generating your summary & to-dos...'
+                  : `Saved & summarized: "${savedLectureBanner.title}"`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedLectureId(savedLectureBanner.id);
+                setActiveView('notes');
+                setSavedLectureBanner(null);
+              }}
+              className="px-4 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              View summary
+            </button>
           </div>
         )}
 
@@ -254,6 +367,7 @@ export function App() {
               onJoinRoom={handleJoinRoom}
               onLeaveRoom={handleLeaveRoom}
               onRecordingChange={setIsRecording}
+              onSessionStopped={(secs) => void handleSessionStopped(secs)}
               isWakeLockActive={isWakeLockActive}
               isSignedIn={isSignedIn}
               isAuthConfigured={isAuthConfigured}
@@ -269,6 +383,18 @@ export function App() {
               }
             />
           </>
+        ) : activeView === 'notes' ? (
+          <LectureHistory
+            lectures={savedLectures}
+            selectedLectureId={selectedLectureId}
+            isSummarizingId={isSummarizingId}
+            onSelectLecture={setSelectedLectureId}
+            onGenerateSummary={handleGenerateSummary}
+            onDeleteLecture={deleteLectureRecord}
+            onWordSelect={(word, sentence, existingTranslation) =>
+              requestClozeGeneration(word, sentence, existingTranslation)
+            }
+          />
         ) : isReviewingSession ? (
           <FlashcardPlayer
             dueCards={dueCards}
@@ -294,7 +420,7 @@ export function App() {
       <BuiltByTGB className="pb-24 md:pb-8" />
 
       {/* Manni-Style Flat Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-6 py-2 flex items-center justify-around">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-4 py-2 flex items-center justify-around">
         <button
           type="button"
           onClick={() => {
@@ -314,6 +440,27 @@ export function App() {
         <button
           type="button"
           onClick={() => {
+            setActiveView('notes');
+            setIsReviewingSession(false);
+          }}
+          className={`relative flex flex-col items-center gap-1 py-1 px-4 text-[11px] cursor-pointer transition ${
+            activeView === 'notes'
+              ? 'text-[#0B1221] font-semibold'
+              : 'text-[#7C8BA1] font-medium'
+          }`}
+        >
+          <FileText className="w-5 h-5" strokeWidth={activeView === 'notes' ? 2.2 : 1.7} />
+          <span>Notes</span>
+          {savedLectures.length > 0 && (
+            <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#EBF0F5] text-[#0B1221] text-[10px] font-bold flex items-center justify-center tabular-nums">
+              {savedLectures.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             setActiveView('review');
             setIsReviewingSession(false);
           }}
@@ -326,7 +473,7 @@ export function App() {
           <BookOpen className="w-5 h-5" strokeWidth={activeView === 'review' ? 2.2 : 1.7} />
           <span>Review</span>
           {dueCards.length > 0 && (
-            <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute top-0.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
               {dueCards.length}
             </span>
           )}

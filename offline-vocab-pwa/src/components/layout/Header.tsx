@@ -3,12 +3,13 @@ import { User } from 'lucide-react';
 import { type AuthUser } from '../../services/authService';
 
 interface HeaderProps {
-  activeView: 'transcribe' | 'review';
-  setActiveView: (view: 'transcribe' | 'review') => void;
+  activeView: 'transcribe' | 'notes' | 'review';
+  setActiveView: (view: 'transcribe' | 'notes' | 'review') => void;
   isModelsReady: boolean;
   isTranslatorReady?: boolean;
   isTranscriberReady?: boolean;
   dueCount: number;
+  notesCount?: number;
   user?: AuthUser | null;
   isAuthConfigured?: boolean;
   onOpenAuth?: () => void;
@@ -18,6 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeView,
   setActiveView,
   dueCount,
+  notesCount = 0,
   user,
   isAuthConfigured,
   onOpenAuth
@@ -71,6 +73,23 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <span>Transcribe</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('notes')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm transition cursor-pointer ${
+              activeView === 'notes'
+                ? 'bg-[#EBF0F5] text-[#0B1221] font-semibold'
+                : 'text-[#526077] hover:text-[#0B1221] hover:bg-[#F4F6F9] font-medium'
+            }`}
+          >
+            <span>Notes</span>
+            {notesCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#E2E8F0] text-[#0B1221] text-[10px] font-bold leading-none tabular-nums">
+                {notesCount}
+              </span>
+            )}
           </button>
 
           <button
