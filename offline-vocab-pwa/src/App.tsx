@@ -8,6 +8,7 @@ import { useAuth } from './hooks/useAuth';
 import { AuthModal } from './components/auth/AuthModal';
 import { Header } from './components/layout/Header';
 import { ModelDownloadBar } from './components/layout/ModelDownloadBar';
+import { WhatsNewBanner } from './components/layout/WhatsNewBanner';
 import { LiveRecorderBar } from './components/transcribe/LiveRecorderBar';
 import { InteractiveTranscript } from './components/transcribe/InteractiveTranscript';
 import { ContextCaptureModal } from './components/transcribe/ContextCaptureModal';
@@ -396,6 +397,18 @@ export function App() {
           <div className="bg-[#FEE2E2] text-[#BE123C] px-4 py-3 rounded-2xl text-xs font-medium">
             {workerError}
           </div>
+        )}
+
+        {activeView === 'transcribe' && (
+          <WhatsNewBanner
+            isSignedIn={isSignedIn}
+            isAuthConfigured={isAuthConfigured}
+            onOpenNotes={() => {
+              setActiveView('notes');
+              setIsReviewingSession(false);
+            }}
+            onOpenAuth={() => setShowAuthModal(true)}
+          />
         )}
 
         {activeView === 'transcribe' && savedLectureBanner && (
