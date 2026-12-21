@@ -182,15 +182,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="bg-[#F4F6F9] rounded-2xl p-4 space-y-2 text-[#0B1221]">
                 <p className="font-semibold">Betreiber / Operator:</p>
                 <p className="text-sm">
-                  [Your Full Name — update in src/components/legal/LegalModal.tsx]
+                  Thankgod-Ojali Uchenna Emmanuel
                   <br />
-                  [Street &amp; House Number]
+                  Hindenburgstraße 1
                   <br />
-                  [Postal Code, City, Germany]
+                  94469 Deggendorf, Germany
                 </p>
                 <p className="pt-2 font-semibold">Kontakt / Contact:</p>
                 <p className="text-sm">
-                  E-Mail: [your-contact@email.de]
+                  E-Mail:{' '}
+                  <a
+                    href="mailto:uchennathankgod777@gmail.com"
+                    className="text-[#2563EB] hover:underline"
+                  >
+                    uchennathankgod777@gmail.com
+                  </a>
                 </p>
               </div>
 
