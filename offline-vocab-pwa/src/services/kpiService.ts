@@ -72,6 +72,22 @@ export interface AdminKpiSnapshot {
   }>;
 }
 
+export async function checkIsAdmin(): Promise<boolean> {
+  try {
+    const token = await getAuthAccessToken();
+    if (!token) return false;
+    const res = await fetch('/api/admin-kpi?check=1', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) return false;
+    const body = await res.json().catch(() => ({}));
+    return Boolean(body?.isAdmin);
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchAdminKpi(): Promise<{
   data?: AdminKpiSnapshot;
   error?: string;

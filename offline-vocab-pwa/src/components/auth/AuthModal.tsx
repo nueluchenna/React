@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Mail,
@@ -7,7 +7,8 @@ import {
   Sparkles,
   Download,
   Trash2,
-  Loader2
+  Loader2,
+  BarChart3
 } from 'lucide-react';
 import {
   supabase,
@@ -17,6 +18,7 @@ import {
   type AuthUser
 } from '../../services/authService';
 import { db } from '../../db/database';
+import { checkIsAdmin } from '../../services/kpiService';
 import { LegalModal, type LegalTab } from '../legal/LegalModal';
 
 interface AuthModalProps {
@@ -34,6 +36,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setIsAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    void checkIsAdmin().then((ok) => {
+      if (!cancelled) setIsAdmin(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   if (!isOpen) return null;
 
@@ -158,6 +175,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
                 You get 3 hours of daily live cloud captions plus exclusive access to the reserved
                 priority pool during busy lecture hours.
               </p>
+              {isAdmin && (
+                <div className="pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      window.location.hash = '#/admin';
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span>Open Admin KPIs</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* DSGVO Art. 17 & 20 Self-Service Data Controls */}
