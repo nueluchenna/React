@@ -7,11 +7,23 @@ import {
   Mic,
   BookOpen,
   Radio,
-  Lock
+  Lock,
+  Download
 } from 'lucide-react';
 import { fetchAdminKpi, type AdminKpiSnapshot } from '../../services/kpiService';
 import { useAuth } from '../../hooks/useAuth';
 import { AuthModal } from '../auth/AuthModal';
+
+function formatPreciseDuration(totalSeconds: number): string {
+  const secs = Math.max(0, Math.round(totalSeconds || 0));
+  if (secs === 0) return '0s';
+  const hrs = Math.floor(secs / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  const remSecs = secs % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m ${remSecs}s`;
+  if (mins > 0) return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
+  return `${remSecs}s`;
+}
 
 interface AdminDashboardProps {
   onBackToApp: () => void;
@@ -50,10 +62,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp }) =
     }
   }, [isLoadingAuth, user, loadKpis]);
 
-  const maxMinutesInWeek = Math.max(
-    1,
-    ...(snapshot?.last7Days.map((d) => d.cloudMinutes) || [1])
+  const maxSecondsInWeek = Math.max(
+    60,
+    ...(snapshot?.last7Days.map((d) => d.cloudSeconds ?? d.cloudMinutes * 60) || [60])
   );
+
+  const handleExportKpiCsv = () => {
+    if (!snapshot) return;
+    const rows = [
+      ['Date (UTC)', 'Cloud Seconds', 'Formatted Duration', 'Est Cost (USD)', 'Active Users', 'Sessions', 'Cards Saved'],
+      ...snapshot.last7Days.map((d) => {
+        const secs = d.cloudSeconds ?? d.cloudMinutes * 60;
+        return [
+          d.date,
+          String(secs),
+          formatPreciseDuration(secs),
+          d.costUsd.toFixed(3),
+          String(d.dauTotal),
+          String(d.sessions),
+          String(d.cardsSaved)
+        ];
+      })
+    ];
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `klar-kpi-${snapshot.today.date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="min-h-screen bg-white text-[#0B1221] flex flex-col">
@@ -88,15 +127,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp }) =
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadKpis()}
-            disabled={isLoading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {snapshot && (
+              <button
+                type="button"
+                onClick={handleExportKpiCsv}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] text-sm font-semibold transition cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Save CSV</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadKpis()}
+              disabled={isLoading}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </section>
 
         {/* Auth / Access Denied State */}
@@ -149,8 +200,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp }) =
                   ${snapshot.today.estimatedCostUsd.toFixed(2)}
                 </span>
                 <span className="text-sm font-medium text-[#526077] tabular-nums">
-                  of ${snapshot.today.dailyCapUsd.toFixed(2)} daily cap ({snapshot.today.cloudMinutes}{' '}
-                  mins streamed)
+                  of ${snapshot.today.dailyCapUsd.toFixed(2)} daily cap (
+                  {formatPreciseDuration(snapshot.today.cloudSeconds)} streamed)
                 </span>
               </div>
 
@@ -247,18 +298,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp }) =
 
               <div className="grid grid-cols-7 gap-2.5 items-end h-36 pt-2">
                 {snapshot.last7Days.map((day) => {
-                  const pct = Math.max(6, Math.round((day.cloudMinutes / maxMinutesInWeek) * 100));
+                  const daySecs = day.cloudSeconds ?? day.cloudMinutes * 60;
+                  const pct = Math.max(6, Math.round((daySecs / maxSecondsInWeek) * 100));
                   const shortLabel = day.date.slice(5);
                   return (
                     <div key={day.date} className="flex flex-col items-center gap-1.5 h-full justify-end">
                       <span className="text-[11px] font-semibold tabular-nums text-[#526077]">
-                        {day.cloudMinutes}m
+                        {formatPreciseDuration(daySecs)}
                       </span>
                       <div className="w-full max-w-[36px] bg-[#E2E8F0] rounded-xl h-24 flex items-end overflow-hidden">
                         <div
                           className="w-full bg-[#2563EB] rounded-xl transition-all"
-                          style={{ height: `${day.cloudMinutes > 0 ? pct : 4}%` }}
-                          title={`${day.date}: ${day.cloudMinutes} mins ($${day.costUsd.toFixed(2)}), ${day.dauTotal} users, ${day.cardsSaved} cards`}
+                          style={{ height: `${daySecs > 0 ? pct : 4}%` }}
+                          title={`${day.date}: ${formatPreciseDuration(daySecs)} ($${day.costUsd.toFixed(3)}), ${day.dauTotal} users, ${day.cardsSaved} cards`}
                         />
                       </div>
                       <span className="text-[11px] font-medium tabular-nums text-[#7C8BA1]">
@@ -291,7 +343,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToApp }) =
                       </span>
                       <div className="flex items-center gap-3 shrink-0 tabular-nums text-xs">
                         <span className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-semibold">
-                          {u.minutes}m
+                          {formatPreciseDuration(u.seconds ?? u.minutes * 60)}
                         </span>
                         <span className="text-[#526077] font-medium">
                           ${u.estCostUsd.toFixed(3)}

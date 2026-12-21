@@ -106,6 +106,28 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
 
   const recorderRef = useRef<ContinuousAudioRecorder | null>(null);
+  const sessionStartMsRef = useRef<number | null>(null);
+  const lastFlushedMsRef = useRef<number | null>(null);
+  const sessionModeRef = useRef<'cloud' | 'local' | 'custom' | null>(null);
+  sessionModeRef.current = sessionMode;
+
+  const getExactElapsedSeconds = () => {
+    if (!sessionStartMsRef.current) return elapsedSeconds;
+    return Math.max(1, Math.round((Date.now() - sessionStartMsRef.current) / 1000));
+  };
+
+  const flushCloudUsage = (isFinal: boolean) => {
+    if (sessionModeRef.current !== 'cloud' || !lastFlushedMsRef.current) return;
+    const now = Date.now();
+    const deltaSeconds = Math.round((now - lastFlushedMsRef.current) / 1000);
+    if (deltaSeconds < 1) return;
+    lastFlushedMsRef.current = now;
+    void sendCloudHeartbeat(Math.min(deltaSeconds, 90), isFinal).then((res) => {
+      if (typeof res.remainingSeconds === 'number') {
+        setRemainingCloudSeconds(res.remainingSeconds);
+      }
+    });
+  };
 
   useEffect(() => {
     if (roomMode !== 'none') {
@@ -113,35 +135,51 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
     }
   }, [roomMode]);
 
-  // 1-hour (3600s) automatic session timer & auto-stop protection
+  // 1-hour (3600s) automatic session timer & auto-stop protection (wall-clock accurate)
   useEffect(() => {
     if (!isRecording) return;
 
     const timer = setInterval(() => {
-      setElapsedSeconds((prev) => {
-        const next = prev + 1;
-        if (next >= MAX_SESSION_SECONDS) {
-          recorderRef.current?.stop();
-          setIsRecording(false);
-          setAudioLevel(0);
-          onSessionStopped?.(MAX_SESSION_SECONDS);
-          onLiveSpeechResult('', false);
-          setLimitReachedNotice(true);
-          return MAX_SESSION_SECONDS;
-        }
-        return next;
-      });
+      const exact = getExactElapsedSeconds();
+      if (exact >= MAX_SESSION_SECONDS) {
+        flushCloudUsage(true);
+        recorderRef.current?.stop();
+        setIsRecording(false);
+        setSessionMode(null);
+        setAudioLevel(0);
+        onSessionStopped?.(MAX_SESSION_SECONDS);
+        onLiveSpeechResult('', false);
+        setLimitReachedNotice(true);
+        setElapsedSeconds(MAX_SESSION_SECONDS);
+        return;
+      }
+      setElapsedSeconds(exact);
     }, 1000);
 
     return () => clearInterval(timer);
   }, [isRecording, onLiveSpeechResult]);
 
-  // 60-second heartbeat metering while streaming on the shared cloud pool
+  // Exact wall-clock heartbeat every 30s + final flush on tab close (pagehide)
   useEffect(() => {
     if (!isRecording || sessionMode !== 'cloud') return;
 
+    if (!lastFlushedMsRef.current) {
+      lastFlushedMsRef.current = Date.now();
+    }
+
+    const handlePageHide = () => {
+      flushCloudUsage(true);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     const heartbeatInterval = setInterval(async () => {
-      const res = await sendCloudHeartbeat(60);
+      if (!lastFlushedMsRef.current) return;
+      const now = Date.now();
+      const deltaSeconds = Math.round((now - lastFlushedMsRef.current) / 1000);
+      if (deltaSeconds < 5) return;
+      lastFlushedMsRef.current = now;
+
+      const res = await sendCloudHeartbeat(Math.min(deltaSeconds, 90), false);
       if (typeof res.remainingSeconds === 'number') {
         setRemainingCloudSeconds(res.remainingSeconds);
       }
@@ -170,9 +208,12 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
           setIsRecording(false);
         }
       }
-    }, 60_000);
+    }, 30_000);
 
-    return () => clearInterval(heartbeatInterval);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      clearInterval(heartbeatInterval);
+    };
   }, [isRecording, sessionMode, onAudioChunk, onLiveSpeechResult]);
 
   useEffect(() => {
@@ -191,12 +232,16 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
     setPausedReason(null);
 
     if (isRecording) {
+      const exactDuration = getExactElapsedSeconds();
+      flushCloudUsage(true);
       recorderRef.current?.stop();
       setIsRecording(false);
       setSessionMode(null);
       setAudioLevel(0);
+      sessionStartMsRef.current = null;
+      lastFlushedMsRef.current = null;
       // Save BEFORE clearing interimSpeech so any in-progress spoken words are captured too!
-      onSessionStopped?.(elapsedSeconds);
+      onSessionStopped?.(exactDuration);
       onLiveSpeechResult('', false);
     } else {
       setIsStarting(true);
@@ -215,10 +260,14 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
             onLiveSpeechResult(text, isFinal, translatedText),
           (errMsg) => setMicError(errMsg),
           (reason) => {
+            const exactDuration = getExactElapsedSeconds();
+            flushCloudUsage(true);
             setIsRecording(false);
             setSessionMode(null);
             setAudioLevel(0);
-            onSessionStopped?.(elapsedSeconds);
+            sessionStartMsRef.current = null;
+            lastFlushedMsRef.current = null;
+            onSessionStopped?.(exactDuration);
             onLiveSpeechResult('', false);
             setPausedReason(reason);
             trackKpiEvent('silence_pause');
@@ -226,6 +275,9 @@ export const LiveRecorderBar: React.FC<LiveRecorderBarProps> = ({
         );
         recorderRef.current = recorder;
         const startInfo = await recorder.start();
+        const now = Date.now();
+        sessionStartMsRef.current = now;
+        lastFlushedMsRef.current = startInfo.mode === 'cloud' ? now : null;
         setSessionMode(startInfo.mode);
         if (startInfo.mode === 'local') {
           trackKpiEvent('local_session');

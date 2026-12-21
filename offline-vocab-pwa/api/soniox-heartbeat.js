@@ -28,15 +28,18 @@ export default async function handler(req, res) {
       email: signedInUser?.email || ''
     };
 
-    const acquired = await acquireHeartbeatCooldown(identity);
+    const isFinal = Boolean(req.body?.final);
+    const requestedSeconds = Math.max(1, Math.min(90, Math.round(Number(req.body?.seconds) || 60)));
+
+    const acquired = await acquireHeartbeatCooldown(identity, isFinal);
     if (!acquired) {
       const current = await checkQuotaStatus(identity);
       return res.status(current.allowed ? 200 : 429).json(current);
     }
 
     const [status] = await Promise.all([
-      recordUsageChunk(identity, 60),
-      recordKpiCloudSeconds(identity, 60)
+      recordUsageChunk(identity, requestedSeconds),
+      recordKpiCloudSeconds(identity, requestedSeconds)
     ]);
 
     if (!status.allowed) {

@@ -93,7 +93,10 @@ export interface HeartbeatResult {
 /**
  * Deducts active streaming seconds (default 60s) from guest & global daily Redis counters.
  */
-export async function sendCloudHeartbeat(seconds = 60): Promise<HeartbeatResult> {
+export async function sendCloudHeartbeat(
+  seconds = 60,
+  isFinal = false
+): Promise<HeartbeatResult> {
   try {
     const token = await getAuthAccessToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -102,7 +105,8 @@ export async function sendCloudHeartbeat(seconds = 60): Promise<HeartbeatResult>
     const res = await fetch('/api/soniox-heartbeat', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ seconds })
+      keepalive: isFinal,
+      body: JSON.stringify({ seconds: Math.max(1, Math.round(seconds)), final: isFinal })
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 429 || data?.allowed === false) {

@@ -57,6 +57,7 @@ export interface AdminKpiSnapshot {
   };
   last7Days: Array<{
     date: string;
+    cloudSeconds: number;
     cloudMinutes: number;
     costUsd: number;
     dauTotal: number;
@@ -65,6 +66,7 @@ export interface AdminKpiSnapshot {
   }>;
   topUsersToday: Array<{
     email: string;
+    seconds: number;
     minutes: number;
     estCostUsd: number;
   }>;

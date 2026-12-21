@@ -7,7 +7,8 @@ const DEFAULT_IP_LIMIT_SECONDS = 18000; // 5 hrs/day per shared IP (campus Wi-Fi
 const DEFAULT_GUEST_POOL_RATIO = 0.7; // Guests use first 70%; final 30% reserved for signed-in users
 const TTL_SECONDS = 60 * 60 * 24; // 24h auto-expiry
 const MAX_MINTS_PER_15M = 10; // Anti-bot token mint rate limit per guest/IP
-const HEARTBEAT_COOLDOWN_SECONDS = 45; // Prevents heartbeat flood DoS against global pool
+const HEARTBEAT_COOLDOWN_SECONDS = 20; // Prevents heartbeat flood DoS while allowing 30s precise ticks
+const FINAL_FLUSH_COOLDOWN_SECONDS = 5; // Allows immediate final-second flush on Stop/pause
 
 export function getQuotaConfig() {
   const globalLimitSeconds =
@@ -192,11 +193,12 @@ export async function checkMintRateLimit(identity) {
  * Acquires a 45-second cooldown lock per identity for /api/soniox-heartbeat
  * so a malicious client cannot flood heartbeats to exhaust the global daily pool.
  */
-export async function acquireHeartbeatCooldown(identity) {
+export async function acquireHeartbeatCooldown(identity, isFinal = false) {
   if (!isRedisConfigured()) return true;
   const actor = identity.userId ? `u:${identity.userId}` : `g:${identity.guestId}`;
-  const key = `cooldown:hb:${actor}`;
-  const result = await redisCommand(['SET', key, '1', 'EX', HEARTBEAT_COOLDOWN_SECONDS, 'NX']);
+  const key = isFinal ? `cooldown:hb_final:${actor}` : `cooldown:hb:${actor}`;
+  const ttl = isFinal ? FINAL_FLUSH_COOLDOWN_SECONDS : HEARTBEAT_COOLDOWN_SECONDS;
+  const result = await redisCommand(['SET', key, '1', 'EX', ttl, 'NX']);
   return result === 'OK';
 }
 
@@ -345,7 +347,7 @@ export async function recordUsageChunk(identity, seconds = 60) {
   const cfg = getQuotaConfig();
   const isSignedIn = Boolean(identity.userId);
   const dailyLimitSeconds = isSignedIn ? cfg.userLimitSeconds : cfg.guestLimitSeconds;
-  const safeSeconds = Math.max(10, Math.min(120, Math.round(Number(seconds) || 60)));
+  const safeSeconds = Math.max(1, Math.min(120, Math.round(Number(seconds) || 60)));
 
   if (!isRedisConfigured()) {
     return {
@@ -470,8 +472,8 @@ export async function recordUsageChunk(identity, seconds = 60) {
   };
 }
 
-// ── KPI Analytics Helpers (30-day TTL in existing Upstash Redis) ─────────────
-const KPI_TTL_SECONDS = 60 * 60 * 24 * 30;
+// ── KPI Analytics Helpers (365-day retention in Upstash Redis) ───────────────
+const KPI_TTL_SECONDS = 60 * 60 * 24 * 365;
 const ALLOWED_KPI_EVENTS = new Set([
   'card_saved',
   'card_reviewed',
@@ -604,6 +606,7 @@ export async function getAdminKpiSnapshot() {
       },
       last7Days: dates.map((d) => ({
         date: d,
+        cloudSeconds: 0,
         cloudMinutes: 0,
         costUsd: 0,
         dauTotal: 0,
@@ -666,6 +669,7 @@ export async function getAdminKpiSnapshot() {
       if (email) {
         topUsersToday.push({
           email,
+          seconds: Math.max(1, Math.round(secs)),
           minutes: Math.max(1, Math.round(secs / 60)),
           estCostUsd: Number(((secs / 3600) * hourlyRateUsd).toFixed(3))
         });
@@ -687,6 +691,7 @@ export async function getAdminKpiSnapshot() {
       const secs = Math.max(Number(secRaw) || 0, Number(quotaRaw) || 0);
       return {
         date: d,
+        cloudSeconds: secs,
         cloudMinutes: Math.round(secs / 60),
         costUsd: Number(((secs / 3600) * hourlyRateUsd).toFixed(3)),
         dauTotal: (Number(uRaw) || 0) + (Number(gRaw) || 0),
