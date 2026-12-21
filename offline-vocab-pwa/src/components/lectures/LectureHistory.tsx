@@ -372,7 +372,7 @@ export const LectureHistory: React.FC<LectureHistoryProps> = ({
                 }`}
               >
                 {summary.source === 'ai'
-                  ? 'Groq AI summary'
+                  ? 'AI summary'
                   : `Local fallback${summary.fallbackReason ? ` · ${summary.fallbackReason}` : ''}`}
               </span>
             )}

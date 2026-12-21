@@ -66,3 +66,12 @@ create policy "Owners delete own shared lectures"
   on public.shared_lectures
   for delete
   using (auth.uid() = owner_id);
+
+-- Required when "Grant API access to new tables automatically" is unchecked in Supabase
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.user_flashcards to authenticated;
+grant select, insert, update, delete on table public.user_lectures to authenticated;
+grant select on table public.shared_lectures to anon, authenticated;
+grant insert, update, delete on table public.shared_lectures to authenticated;
+
+notify pgrst, 'reload schema';
