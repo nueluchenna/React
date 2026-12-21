@@ -31,8 +31,20 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Transcript is too short to summarize.' });
   }
 
-  // Cap payload length to stay fast and within model context limits
-  const clippedTranscript = transcript.slice(0, 24000);
+  // Smartly condense very long transcripts (e.g. 850+ lines) to stay within Groq free-tier TPM limits
+  // while preserving beginning, middle, and end of the lecture
+  let clippedTranscript = transcript;
+  const MAX_CHARS = 12000;
+  if (transcript.length > MAX_CHARS) {
+    const partSize = Math.floor(MAX_CHARS / 3);
+    const midStart = Math.floor(transcript.length / 2 - partSize / 2);
+    clippedTranscript =
+      transcript.slice(0, partSize) +
+      '\n...[middle of lecture]...\n' +
+      transcript.slice(midStart, midStart + partSize) +
+      '\n...[end of lecture]...\n' +
+      transcript.slice(-partSize);
+  }
 
   const systemPrompt =
     'You are an expert university lecture note-taker (like Google Meet "Take notes for me" + Notion AI). ' +
@@ -44,53 +56,96 @@ export default async function handler(req, res) {
     '- "actionItems": array of concrete to-dos, homework, exercises, readings, or exam dates mentioned, including [HH:MM] timestamp if present (return [] if none were mentioned).\n' +
     '- "keyTerms": array of up to 8 objects { "term": "German or Bavarian term", "meaning": "concise English meaning in this lecture context" }.';
 
-  const modelsToTry = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
-  let lastErrorText = 'Upstream Groq request failed';
+  const preferredModels = [
+    'llama-3.3-70b-versatile',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'qwen/qwen3-32b',
+    'openai/gpt-oss-20b',
+    'llama-3.1-8b-instant'
+  ];
+
+  const errors = [];
+
+  async function tryModel(modelId) {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`
+      },
+      body: JSON.stringify({
+        model: modelId,
+        temperature: 0.25,
+        max_tokens: 1400,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          {
+            role: 'user',
+            content: `Lecture Date: ${dateLabel || 'Today'}\n\nTranscript:\n${clippedTranscript}`
+          }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      const msg = `${modelId} HTTP ${response.status}${errBody ? `: ${errBody.slice(0, 120)}` : ''}`;
+      errors.push(msg);
+      console.error('[summarize-lecture]', msg);
+      return null;
+    }
+
+    const data = await response.json();
+    const rawJson = data.choices?.[0]?.message?.content || '{}';
+    try {
+      return JSON.parse(rawJson);
+    } catch {
+      errors.push(`${modelId}: malformed JSON`);
+      return null;
+    }
+  }
 
   try {
     let parsed = null;
 
-    for (const model of modelsToTry) {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.25,
-          max_tokens: 1400,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: systemPrompt },
-            {
-              role: 'user',
-              content: `Lecture Date: ${dateLabel || 'Today'}\n\nTranscript:\n${clippedTranscript}`
-            }
-          ]
-        })
-      });
+    // 1. Try preferred models first
+    for (const model of preferredModels) {
+      parsed = await tryModel(model);
+      if (parsed) break;
+    }
 
-      if (!response.ok) {
-        const errBody = await response.text().catch(() => '');
-        lastErrorText = `Groq HTTP ${response.status}${errBody ? `: ${errBody.slice(0, 140)}` : ''}`;
-        console.error(`[summarize-lecture] ${model} failed:`, lastErrorText);
-        continue;
-      }
-
-      const data = await response.json();
-      const rawJson = data.choices?.[0]?.message?.content || '{}';
+    // 2. If none worked, query Groq's /models endpoint to auto-pick an active chat model on this key
+    if (!parsed) {
       try {
-        parsed = JSON.parse(rawJson);
-        break;
+        const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
+          headers: { Authorization: `Bearer ${groqKey}` }
+        });
+        if (modelsRes.ok) {
+          const modelsJson = await modelsRes.json();
+          const available = (modelsJson?.data || [])
+            .map((m) => String(m.id || ''))
+            .filter(
+              (id) =>
+                id &&
+                !preferredModels.includes(id) &&
+                !/whisper|tts|playai|guard|distil|compound|audio|embed/i.test(id)
+            );
+          for (const dynamicModel of available.slice(0, 3)) {
+            parsed = await tryModel(dynamicModel);
+            if (parsed) break;
+          }
+        }
       } catch {
-        lastErrorText = 'Groq returned malformed JSON';
+        // ignore model discovery error
       }
     }
 
     if (!parsed) {
-      return res.status(502).json({ error: lastErrorText, code: 'UPSTREAM_ERROR' });
+      return res.status(502).json({
+        error: errors[0] || 'Upstream Groq request failed',
+        code: 'UPSTREAM_ERROR'
+      });
     }
 
     return res.status(200).json({
