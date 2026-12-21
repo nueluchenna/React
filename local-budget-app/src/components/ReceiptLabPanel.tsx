@@ -406,7 +406,7 @@ export const ReceiptLabPanel: React.FC<ReceiptLabPanelProps> = ({
             ) : aiError ? (
               <div className="p-3 rounded-xl bg-[#FEE2E2] text-xs text-[#BE123C] flex items-start gap-1.5 overflow-auto max-h-72">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span className="break-words whitespace-pre-wrap">{aiError}</span>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere] whitespace-pre-wrap">{aiError}</span>
               </div>
             ) : (
               <pre className="text-[11px] font-mono text-[#0B1221] bg-[#F8FAFC] rounded-xl p-3 overflow-auto max-h-72 whitespace-pre-wrap">

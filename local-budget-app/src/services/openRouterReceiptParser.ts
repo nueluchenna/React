@@ -397,21 +397,45 @@ CRITICAL RULES:
 6. Return ONLY raw JSON starting with { and ending with }.`;
 
   const cachedOrModels = await getSetting<string[]>('cachedOpenRouterModels', []);
-  const nanoBackup = (Array.isArray(cachedOrModels) ? cachedOrModels : []).find(
+  const cachedList = Array.isArray(cachedOrModels) ? cachedOrModels : [];
+  const allKnownFree = Array.from(
+    new Set([...cachedList, ...BUILTIN_FREE_OPENROUTER_VISION_MODELS])
+  ).filter((m) => m && m !== DEFAULT_OPENROUTER_MODEL);
+
+  const getVendor = (id: string) => id.split('/')[0]?.toLowerCase() || id.toLowerCase();
+
+  // Pick diverse cross-vendor backups so an outage at one provider (e.g., Nvidia HTTP 503)
+  // immediately fails over to a different provider (e.g., Google Gemma, Qwen, Mistral, etc.).
+  const nanoBackup = allKnownFree.find(
     (m) => m !== targetModel && m.toLowerCase().includes('nemotron') && m.toLowerCase().includes('nano')
   );
 
-  const candidates: string[] =
-    targetModel === DEFAULT_OPENROUTER_MODEL
-      ? nanoBackup
-        ? [nanoBackup, DEFAULT_OPENROUTER_MODEL]
-        : [DEFAULT_OPENROUTER_MODEL]
-      : [targetModel, ...(nanoBackup ? [nanoBackup] : []), DEFAULT_OPENROUTER_MODEL].slice(0, 2);
+  const primary =
+    targetModel === DEFAULT_OPENROUTER_MODEL ? nanoBackup || DEFAULT_OPENROUTER_MODEL : targetModel;
+  const primaryVendor = getVendor(primary);
+
+  const crossVendorBackups: string[] = [];
+  const usedVendors = new Set<string>([primaryVendor]);
+  for (const m of allKnownFree) {
+    if (m === primary) continue;
+    const vendor = getVendor(m);
+    if (!usedVendors.has(vendor)) {
+      usedVendors.add(vendor);
+      crossVendorBackups.push(m);
+      if (crossVendorBackups.length >= 2) break;
+    }
+  }
+
+  const candidates: string[] = Array.from(
+    new Set([primary, ...crossVendorBackups, DEFAULT_OPENROUTER_MODEL])
+  );
 
   const errors: string[] = [];
   let winner: { jsonText: string; actualModel: string } | null = null;
+  let fetchedLiveFallbacks = false;
 
-  for (const candidate of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
     try {
       winner = await callOpenRouterSingleModel({
         visionImageDataUrl,
@@ -425,6 +449,30 @@ CRITICAL RULES:
       const msg = err instanceof Error ? err.message : String(err);
       errors.push(msg);
       console.warn(`OpenRouter candidate "${candidate}" failed:`, msg);
+
+      // If a provider is down (503/502/429/404) and we haven't checked the live catalog yet,
+      // dynamically append up to 2 fresh non-failing-vendor `:free` vision models.
+      if (!fetchedLiveFallbacks && /HTTP (404|429|502|503|504)/.test(msg)) {
+        fetchedLiveFallbacks = true;
+        try {
+          const liveModels = await fetchOpenRouterFreeVisionModels();
+          const failedVendor = getVendor(candidate);
+          let added = 0;
+          for (const lm of liveModels) {
+            if (
+              lm !== DEFAULT_OPENROUTER_MODEL &&
+              !candidates.includes(lm) &&
+              getVendor(lm) !== failedVendor
+            ) {
+              candidates.splice(i + 1, 0, lm);
+              added += 1;
+              if (added >= 2) break;
+            }
+          }
+        } catch {
+          // ignore catalog fetch error during fallback
+        }
+      }
     }
   }
 
