@@ -521,7 +521,13 @@ export async function recordKpiCloudSeconds(identity, seconds = 60) {
   ];
 
   if (identity.userId) {
-    const label = identity.email || identity.userId.slice(0, 12);
+    // DSGVO Art. 5 data minimization: store an anonymized short hash instead of raw email addresses
+    const anonHash = crypto
+      .createHash('sha256')
+      .update(`kpi:${identity.userId}`)
+      .digest('hex')
+      .slice(0, 10);
+    const label = `student-${anonHash}`;
     const userRankKey = `kpi:user_seconds:${date}`;
     tasks.push(
       redisCommand(['ZINCRBY', userRankKey, seconds, label]),

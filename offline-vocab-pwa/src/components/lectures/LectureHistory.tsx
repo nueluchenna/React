@@ -128,6 +128,11 @@ export const LectureHistory: React.FC<LectureHistoryProps> = ({
       onOpenAuth();
       return;
     }
+    const confirmed = window.confirm(
+      'Share this lecture note? Please make sure you have permission to share these notes and that they do not contain private personal data of others (§ 201 StGB / DSGVO).'
+    );
+    if (!confirmed) return;
+
     setIsSharing(true);
     setShareFeedback(null);
     try {

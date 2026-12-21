@@ -75,3 +75,25 @@ grant select on table public.shared_lectures to anon, authenticated;
 grant insert, update, delete on table public.shared_lectures to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- DSGVO Art. 17: Allow signed-in users to permanently delete their own auth account & cascade-delete all cloud data
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'Not authenticated';
+  end if;
+  delete from public.shared_lectures where owner_id = v_uid;
+  delete from public.user_lectures where user_id = v_uid;
+  delete from public.user_flashcards where user_id = v_uid;
+  delete from auth.users where id = v_uid;
+end;
+$$;
+
+grant execute on function public.delete_my_account() to authenticated;

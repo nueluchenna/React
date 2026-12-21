@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@soniox/speech-to-text-web": "^1.4.0",
     "@supabase/supabase-js": "^2.120.0",
     "@vercel/analytics": "^2.0.1",

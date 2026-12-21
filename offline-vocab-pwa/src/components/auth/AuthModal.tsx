@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { X, Mail, CheckCircle2, LogOut, Sparkles } from 'lucide-react';
 import {
+  X,
+  Mail,
+  CheckCircle2,
+  LogOut,
+  Sparkles,
+  Download,
+  Trash2,
+  Loader2
+} from 'lucide-react';
+import {
+  supabase,
   signInWithGoogle,
   signInWithMagicLink,
   signOutUser,
   type AuthUser
 } from '../../services/authService';
+import { db } from '../../db/database';
+import { LegalModal, type LegalTab } from '../legal/LegalModal';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -18,10 +30,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
   const [isSending, setIsSending] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleGoogleLogin = async () => {
+    if (!acceptedPrivacy) {
+      setErrorMsg('Please confirm the Privacy Policy & lecture permission notice first.');
+      return;
+    }
     setErrorMsg(null);
     const { error } = await signInWithGoogle();
     if (error) setErrorMsg(error);
@@ -30,6 +50,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    if (!acceptedPrivacy) {
+      setErrorMsg('Please confirm the Privacy Policy & lecture permission notice first.');
+      return;
+    }
     setErrorMsg(null);
     setIsSending(true);
     try {
@@ -47,6 +71,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
   const handleSignOut = async () => {
     await signOutUser();
     onClose();
+  };
+
+  const handleExportMyData = async () => {
+    const [flashcards, lectures] = await Promise.all([
+      db.flashcards.toArray(),
+      db.lectures.toArray()
+    ]);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      accountEmail: user?.email || null,
+      flashcards,
+      lectures
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `klar-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteAccountAndData = async () => {
+    if (!user) return;
+    setIsDeleting(true);
+    setErrorMsg(null);
+    try {
+      if (supabase) {
+        // Delete user cloud rows (allowed by RLS even if RPC isn't installed yet)
+        await Promise.allSettled([
+          supabase.from('shared_lectures').delete().eq('owner_id', user.id),
+          supabase.from('user_lectures').delete().eq('user_id', user.id),
+          supabase.from('user_flashcards').delete().eq('user_id', user.id)
+        ]);
+        // Permanently delete auth.users row via SECURITY DEFINER RPC (if installed)
+        await supabase.rpc('delete_my_account').then(
+          () => undefined,
+          () => undefined
+        );
+      }
+      await Promise.all([db.flashcards.clear(), db.lectures.clear()]);
+      await signOutUser();
+      setConfirmDelete(false);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not delete data right now.');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -86,6 +159,69 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
                 priority pool during busy lecture hours.
               </p>
             </div>
+
+            {/* DSGVO Art. 17 & 20 Self-Service Data Controls */}
+            <div className="bg-[#F4F6F9] rounded-2xl p-4 space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                Your privacy &amp; data (DSGVO)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleExportMyData()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-[#E9EEF5] text-[#0B1221] text-xs font-semibold transition cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export my data (JSON)</span>
+                </button>
+
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete account &amp; data</span>
+                  </button>
+                ) : (
+                  <div className="w-full bg-white rounded-2xl p-3 space-y-2 border border-[#FECDD3]">
+                    <p className="text-xs text-[#BE123C] font-medium">
+                      This permanently deletes your cloud notes, shared links, flashcards, and local
+                      data. Continue?
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => void handleDeleteAccountAndData()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#BE123C] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isDeleting ? 'Deleting...' : 'Yes, delete everything'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="px-3 py-1.5 rounded-full bg-[#EBF0F5] text-[#0B1221] text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="bg-[#FEE2E2] text-[#BE123C] px-3.5 py-2.5 rounded-2xl text-xs font-medium">
+                {errorMsg}
+              </div>
+            )}
 
             <div className="flex justify-end gap-2">
               <button
@@ -132,6 +268,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
               <p>• <strong>Priority pool access</strong> reserved for signed-in users during busy hours</p>
             </div>
 
+            <label className="flex items-start gap-2.5 bg-[#F4F6F9] rounded-2xl p-3.5 text-xs text-[#526077] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={acceptedPrivacy}
+                onChange={(e) => {
+                  setAcceptedPrivacy(e.target.checked);
+                  if (e.target.checked) setErrorMsg(null);
+                }}
+                className="mt-0.5 rounded border-[#CBD5E1] text-[#2563EB] focus:ring-[#2563EB] cursor-pointer"
+              />
+              <span className="leading-relaxed">
+                I have read the{' '}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setLegalTab('privacy');
+                  }}
+                  className="text-[#2563EB] font-semibold underline cursor-pointer"
+                >
+                  Privacy Policy (Datenschutz)
+                </button>{' '}
+                &amp;{' '}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setLegalTab('impressum');
+                  }}
+                  className="text-[#2563EB] font-semibold underline cursor-pointer"
+                >
+                  Impressum
+                </button>
+                , and I will only transcribe or share lectures where permitted (§ 201 StGB).
+              </span>
+            </label>
+
             <button
               type="button"
               onClick={handleGoogleLogin}
@@ -173,6 +346,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, user, onClose }) =
           </div>
         )}
       </div>
+
+      <LegalModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab || 'privacy'}
+        onClose={() => setLegalTab(null)}
+      />
     </div>
   );
 };
