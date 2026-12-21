@@ -18,7 +18,8 @@ function formatTranscriptForPrompt(entries: LectureTranscriptEntry[]): string {
  */
 function buildLocalFallbackSummary(
   entries: LectureTranscriptEntry[],
-  dateLabel: string
+  dateLabel: string,
+  fallbackReason?: string
 ): LectureSummary {
   const keyTermsMap = new Map<string, string>();
   const actionItems: string[] = [];
@@ -82,7 +83,8 @@ function buildLocalFallbackSummary(
     actionItems,
     keyTerms,
     generatedAt: new Date(),
-    source: 'local'
+    source: 'local',
+    fallbackReason
   };
 }
 
@@ -98,6 +100,7 @@ export async function generateLectureSummary(
   });
 
   const formattedTranscript = formatTranscriptForPrompt(entries);
+  let fallbackReason: string | undefined;
 
   // 1. Try server-side AI summary endpoint (/api/summarize-lecture)
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -119,9 +122,16 @@ export async function generateLectureSummary(
           generatedAt: new Date(),
           source: 'ai'
         };
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.code === 'NOT_CONFIGURED') {
+          fallbackReason = 'GROQ_API_KEY not set on Vercel (add it & redeploy)';
+        } else {
+          fallbackReason = errData?.error || `Server summary error (HTTP ${res.status})`;
+        }
       }
     } catch {
-      // Fall through to client Groq key or local summary
+      fallbackReason = 'Could not reach summary server';
     }
 
     // 2. If user entered a custom Groq key in Advanced Options, use it directly
@@ -136,17 +146,18 @@ export async function generateLectureSummary(
           },
           body: JSON.stringify({
             model: 'llama-3.3-70b-versatile',
-            temperature: 0.2,
+            temperature: 0.25,
+            max_tokens: 1400,
             response_format: { type: 'json_object' },
             messages: [
               {
                 role: 'system',
                 content:
-                  'Summarize this German/English university lecture like Google Meet notes. Return JSON with keys: "title" (inferred topic), "overview" (2-3 sentences), "keyPoints" (string[]), "actionItems" (string[] of to-dos/deadlines, [] if none), "keyTerms" ({term, meaning}[]).'
+                  'You are an expert university lecture note-taker (like Google Meet "Take notes for me"). Synthesize the German/Bavarian & English lecture transcript into clean English study notes. Return ONLY valid JSON with keys: "title" (3-7 word inferred topic), "overview" (2-4 sentence summary), "keyPoints" (3-7 synthesized bullet points), "actionItems" (concrete to-dos/deadlines, [] if none), "keyTerms" (up to 8 {term, meaning} objects).'
               },
               {
                 role: 'user',
-                content: `Date: ${dateLabel}\n\n${formattedTranscript.slice(0, 18000)}`
+                content: `Date: ${dateLabel}\n\n${formattedTranscript.slice(0, 24000)}`
               }
             ]
           })
@@ -169,8 +180,10 @@ export async function generateLectureSummary(
         // Fall back to local summary
       }
     }
+  } else {
+    fallbackReason = 'Offline mode';
   }
 
   // 3. Offline / fallback local summary
-  return buildLocalFallbackSummary(entries, dateLabel);
+  return buildLocalFallbackSummary(entries, dateLabel, fallbackReason);
 }

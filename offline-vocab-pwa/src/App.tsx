@@ -25,8 +25,11 @@ import {
   db,
   saveLectureRecord,
   updateLectureSummary,
+  updateLectureFolder,
+  updateLectureShareId,
   deleteLectureRecord
 } from './db/database';
+import { publishSharedLecture } from './services/sharedNoteService';
 import { translateSingleText } from './services/translationService';
 import { generateLectureSummary } from './services/lectureSummaryService';
 import { trackKpiEvent } from './services/kpiService';
@@ -247,6 +250,56 @@ export function App() {
       }
     },
     [user?.id]
+  );
+
+  const handleChangeLectureFolder = useCallback(
+    async (id: number, folder: string) => {
+      const updated = await updateLectureFolder(id, folder);
+      if (user?.id && updated) {
+        void pushLectureToCloud(user.id, updated);
+      }
+    },
+    [user?.id]
+  );
+
+  const handleShareLecture = useCallback(
+    async (lecture: SavedLecture): Promise<{ url?: string; error?: string }> => {
+      if (!user) {
+        return { error: 'Sign in to create a shareable lecture link.' };
+      }
+      const res = await publishSharedLecture(user, lecture);
+      if (res.error || !res.shareId || !res.url) {
+        return { error: res.error || 'Could not publish link.' };
+      }
+
+      if (lecture.id) {
+        const updated = await updateLectureShareId(lecture.id, res.shareId);
+        if (updated) {
+          void pushLectureToCloud(user.id, updated);
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(res.url);
+      } catch {
+        // Clipboard permission fallback ignored; URL is still shown in UI banner
+      }
+
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: lecture.summary?.title || lecture.title,
+            text: 'Check out these lecture notes & AI summary on klar:',
+            url: res.url
+          });
+        } catch {
+          // User cancelled native share sheet; link is already copied
+        }
+      }
+
+      return { url: res.url };
+    },
+    [user]
   );
 
   // Automatically save the timestamped lecture and build a Google Meet-style summary when Stop is tapped
@@ -473,8 +526,12 @@ export function App() {
             lectures={savedLectures}
             selectedLectureId={selectedLectureId}
             isSummarizingId={isSummarizingId}
+            isSignedIn={isSignedIn}
+            onOpenAuth={() => setShowAuthModal(true)}
             onSelectLecture={setSelectedLectureId}
             onGenerateSummary={handleGenerateSummary}
+            onChangeFolder={handleChangeLectureFolder}
+            onShareLecture={handleShareLecture}
             onDeleteLecture={handleDeleteLecture}
             onWordSelect={(word, sentence, existingTranslation) =>
               requestClozeGeneration(word, sentence, existingTranslation)

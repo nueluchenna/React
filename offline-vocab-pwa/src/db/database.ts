@@ -32,6 +32,10 @@ export class VocabDatabase extends Dexie {
       flashcards: '++id, syncId, due, state, targetWord, createdAt, updatedAt',
       lectures: '++id, syncId, createdAt, title, updatedAt'
     });
+    this.version(4).stores({
+      flashcards: '++id, syncId, due, state, targetWord, createdAt, updatedAt',
+      lectures: '++id, syncId, createdAt, title, folder, updatedAt'
+    });
   }
 }
 
@@ -140,6 +144,31 @@ export async function updateLectureSummary(
   await db.lectures.update(lectureId, {
     title: summary.title || undefined,
     summary,
+    updatedAt
+  });
+  return await db.lectures.get(lectureId);
+}
+
+export async function updateLectureFolder(
+  lectureId: number,
+  folder: string
+): Promise<SavedLecture | undefined> {
+  const trimmed = folder.trim();
+  const updatedAt = Date.now();
+  await db.lectures.update(lectureId, {
+    folder: trimmed || undefined,
+    updatedAt
+  });
+  return await db.lectures.get(lectureId);
+}
+
+export async function updateLectureShareId(
+  lectureId: number,
+  shareId: string
+): Promise<SavedLecture | undefined> {
+  const updatedAt = Date.now();
+  await db.lectures.update(lectureId, {
+    shareId,
     updatedAt
   });
   return await db.lectures.get(lectureId);

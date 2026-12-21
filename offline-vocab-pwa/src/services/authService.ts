@@ -25,12 +25,26 @@ export async function getAuthAccessToken(): Promise<string | null> {
   }
 }
 
+function getAuthRedirectUrl(): string {
+  // Preserve shared note link (?note=...) across OAuth redirect via sessionStorage fallback
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const noteId = params.get('note');
+    if (noteId) {
+      sessionStorage.setItem('klar_pending_note', noteId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return window.location.origin;
+}
+
 export async function signInWithGoogle(): Promise<{ error?: string }> {
   if (!supabase) return { error: 'Sign-in is not configured yet.' };
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin
+      redirectTo: getAuthRedirectUrl()
     }
   });
   return { error: error?.message };
@@ -41,7 +55,7 @@ export async function signInWithMagicLink(email: string): Promise<{ error?: stri
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
     options: {
-      emailRedirectTo: window.location.origin
+      emailRedirectTo: getAuthRedirectUrl()
     }
   });
   return { error: error?.message };

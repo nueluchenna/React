@@ -48,6 +48,7 @@ export interface LectureSummary {
   keyTerms: Array<{ term: string; meaning: string }>;
   generatedAt: Date;
   source: 'ai' | 'local';
+  fallbackReason?: string;
 }
 
 export interface SavedLecture {
@@ -55,6 +56,8 @@ export interface SavedLecture {
   syncId?: string;
   updatedAt?: number;
   title: string;
+  folder?: string;
+  shareId?: string;
   createdAt: Date;
   durationSeconds: number;
   entries: LectureTranscriptEntry[];

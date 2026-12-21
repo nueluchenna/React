@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Sparkles, X, FileText, Cloud, Languages } from 'lucide-react';
 
-const DISMISS_STORAGE_KEY = 'klar_whats_new_v2_dismissed';
+const DISMISS_STORAGE_KEY = 'klar_whats_new_v3_dismissed';
 
 interface WhatsNewBannerProps {
   isSignedIn: boolean;
@@ -47,7 +47,7 @@ export const WhatsNewBanner: React.FC<WhatsNewBannerProps> = ({
             What&apos;s new
           </span>
           <h2 className="font-display font-extrabold text-[#0B1221] text-base sm:text-lg tracking-tight">
-            Lecture Notes, AI Summaries &amp; Cross-Device Sync
+            Shareable Lecture Notes, Folders &amp; Cloud Sync
           </h2>
         </div>
 
@@ -67,9 +67,9 @@ export const WhatsNewBanner: React.FC<WhatsNewBannerProps> = ({
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0B1221]">Auto-Saved AI Summaries</p>
+            <p className="text-xs font-semibold text-[#0B1221]">Shareable Notes &amp; Folders</p>
             <p className="text-xs text-[#526077] mt-0.5 leading-relaxed">
-              Tap Stop to save timestamped transcripts with key points &amp; to-dos.
+              Sort AI lecture summaries into subject folders and share links with classmates.
             </p>
           </div>
         </div>
