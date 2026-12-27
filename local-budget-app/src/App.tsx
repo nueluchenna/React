@@ -29,6 +29,7 @@ import {
   subscribeQueueNotifications,
   type QueueSyncNotification,
 } from './services/receiptQueueService';
+import { processDueRecurringRules } from './services/recurringService';
 import { exportSummaryCSV } from './utils/exportData';
 import { TransactionFeed } from './components/TransactionFeed';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
@@ -67,6 +68,7 @@ export default function App() {
     []
   );
   const budgets = useLiveQuery(() => db.budgets.toArray(), [], []);
+  const recurringRules = useLiveQuery(() => db.recurringRules.toArray(), [], []);
 
   const isEffectivelyOffline = !browserOnline || simulateOffline;
 
@@ -94,20 +96,38 @@ export default function App() {
   useEffect(() => {
     void refreshSettings();
 
+    const checkDueRecurring = async () => {
+      const { count } = await processDueRecurringRules();
+      if (count > 0) {
+        pushToast({
+          type: 'synced',
+          message: `Auto-added ${count} recurring transaction${count > 1 ? 's' : ''} to your budget.`,
+        });
+      }
+    };
+    void checkDueRecurring();
+
     const unsubAutoSync = registerAutoSyncListeners();
     const unsubNotifs = subscribeQueueNotifications((notif) => {
       pushToast(notif);
     });
 
     const handleOnlineStatus = () => setBrowserOnline(navigator.onLine);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkDueRecurring();
+      }
+    };
     window.addEventListener('online', handleOnlineStatus);
     window.addEventListener('offline', handleOnlineStatus);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       unsubAutoSync();
       unsubNotifs();
       window.removeEventListener('online', handleOnlineStatus);
       window.removeEventListener('offline', handleOnlineStatus);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -382,6 +402,7 @@ export default function App() {
           <TransactionFeed
             transactions={transactions}
             pendingReceipts={pendingReceipts}
+            recurringRules={recurringRules}
             currency={currency}
             monthlyBudget={monthlyBudget}
             isOffline={isEffectivelyOffline}
@@ -395,6 +416,7 @@ export default function App() {
             onLoadDemoData={handleLoadDemo}
             onSyncQueueNow={handleSyncQueueManual}
             onOpenQueueTab={() => setActiveTab('queue')}
+            onOpenSettingsTab={() => setActiveTab('settings')}
             onExportSummaryCSV={() => {
               exportSummaryCSV(transactions);
               pushToast({ type: 'synced', message: 'Summary CSV downloaded.' });
@@ -425,6 +447,7 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsView
             transactions={transactions}
+            recurringRules={recurringRules}
             currency={currency}
             monthlyBudget={monthlyBudget}
             monthlySavingsGoal={monthlySavingsGoal}
@@ -571,10 +594,12 @@ export default function App() {
           currency={currency}
           transactions={transactions}
           onClose={() => setShowManualModal(false)}
-          onSaved={(tx) =>
+          onSaved={(tx, recurringFreq) =>
             pushToast({
               type: 'synced',
-              message: `Saved ${tx.merchant} (${formatCurrency(tx.amount, tx.currency || currency)})`,
+              message: recurringFreq
+                ? `Saved ${tx.merchant} (${formatCurrency(tx.amount, tx.currency || currency)}) · repeats ${recurringFreq}`
+                : `Saved ${tx.merchant} (${formatCurrency(tx.amount, tx.currency || currency)})`,
             })
           }
         />

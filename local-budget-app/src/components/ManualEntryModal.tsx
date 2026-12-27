@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Calculator,
   RotateCcw,
+  Repeat,
   Loader2,
   AlertCircle,
 } from 'lucide-react';
@@ -18,7 +19,10 @@ import {
   formatCurrency,
   type SpendeeCategory,
   type Transaction,
+  type RecurrenceFrequency,
+  type RecurringRule,
 } from '../db/db';
+import { advanceRecurrenceDate } from '../services/recurringService';
 import { compressImageToDataUrl } from '../utils/imageCompression';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -26,7 +30,7 @@ interface ManualEntryModalProps {
   currency: string;
   transactions: Transaction[];
   onClose: () => void;
-  onSaved: (tx: Transaction) => void;
+  onSaved: (tx: Transaction, recurringFrequency?: RecurrenceFrequency) => void;
 }
 
 interface RecurringSuggestion {
@@ -53,6 +57,7 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({
   const [receiptDataUrl, setReceiptDataUrl] = useState<string | undefined>();
   const [showKeypad, setShowKeypad] = useState(false);
   const [merchantFocused, setMerchantFocused] = useState(false);
+  const [repeatFrequency, setRepeatFrequency] = useState<'none' | RecurrenceFrequency>('none');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
@@ -183,6 +188,9 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({
     try {
       const finalCategory: SpendeeCategory =
         type === 'income' && category !== 'Income' ? 'Income' : category;
+      const cleanMerchant = merchant.trim() || finalCategory;
+      const cleanNote = note.trim() || `${finalCategory} entry`;
+      const recurringRuleId = repeatFrequency !== 'none' ? crypto.randomUUID() : undefined;
 
       const newTx: Transaction = {
         id: crypto.randomUUID(),
@@ -190,10 +198,10 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({
         amount: finalAmount,
         currency,
         category: finalCategory,
-        merchant: merchant.trim() || finalCategory,
+        merchant: cleanMerchant,
         date,
         createdAt: Date.now(),
-        note: note.trim() || `${finalCategory} entry`,
+        note: cleanNote,
         lineItems: [
           {
             name: note.trim() || merchant.trim() || finalCategory,
@@ -205,10 +213,36 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({
         receiptImageDataUrl: receiptDataUrl,
         source: 'manual',
         syncStatus: 'local_only',
+        recurringRuleId,
       };
 
-      await db.transactions.put(newTx);
-      onSaved(newTx);
+      if (repeatFrequency !== 'none' && recurringRuleId) {
+        const dayOfMonth = Number(date.split('-')[2]) || 1;
+        const nextRunDate = advanceRecurrenceDate(date, repeatFrequency, dayOfMonth);
+        const rule: RecurringRule = {
+          id: recurringRuleId,
+          type,
+          amount: finalAmount,
+          currency,
+          category: finalCategory,
+          merchant: cleanMerchant,
+          note: cleanNote,
+          frequency: repeatFrequency,
+          dayOfMonth,
+          nextRunDate,
+          lastGeneratedDate: date,
+          active: true,
+          createdAt: Date.now(),
+        };
+        await db.transaction('rw', [db.transactions, db.recurringRules], async () => {
+          await db.transactions.put(newTx);
+          await db.recurringRules.put(rule);
+        });
+        onSaved(newTx, repeatFrequency);
+      } else {
+        await db.transactions.put(newTx);
+        onSaved(newTx);
+      }
       onClose();
     } catch (err) {
       submitLockRef.current = false;
@@ -488,6 +522,49 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F6F9] text-sm text-[#0B1221] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
               />
             </div>
+          </div>
+
+          {/* Repeat Automatically (Recurring Rule) */}
+          <div className="p-4 rounded-2xl bg-[#F4F6F9] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1221]">
+                <Repeat className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Repeat automatically</span>
+              </span>
+              {repeatFrequency !== 'none' && (
+                <span className="text-[11px] font-medium text-[#2563EB] tabular-nums">
+                  Next: {advanceRecurrenceDate(date, repeatFrequency, Number(date.split('-')[2]) || 1)}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'none', label: 'One-time' },
+                  { id: 'weekly', label: 'Weekly' },
+                  { id: 'monthly', label: 'Monthly' },
+                  { id: 'yearly', label: 'Yearly' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setRepeatFrequency(opt.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                    repeatFrequency === opt.id
+                      ? 'bg-[#0B1221] text-white'
+                      : 'bg-white text-[#526077] hover:text-[#0B1221]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {repeatFrequency !== 'none' && (
+              <p className="text-[11px] text-[#526077]">
+                Saved as a recurring {type} and automatically added to future budgets.
+              </p>
+            )}
           </div>
 
           {/* Footer */}

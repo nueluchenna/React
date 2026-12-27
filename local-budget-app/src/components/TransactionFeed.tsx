@@ -13,6 +13,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Sparkles,
+  Repeat,
   X,
 } from 'lucide-react';
 import {
@@ -20,14 +21,17 @@ import {
   formatCurrency,
   type Transaction,
   type PendingReceipt,
+  type RecurringRule,
   type SpendeeCategory,
 } from '../db/db';
 import { CategoryIcon } from './CategoryIcon';
 import { LATEST_UPDATE_ID, RECENT_UPDATES } from '../data/changelog';
+import { summarizeMonthlyRecurring } from '../services/recurringService';
 
 interface TransactionFeedProps {
   transactions: Transaction[];
   pendingReceipts: PendingReceipt[];
+  recurringRules: RecurringRule[];
   currency: string;
   monthlyBudget: number;
   isOffline: boolean;
@@ -41,12 +45,14 @@ interface TransactionFeedProps {
   onLoadDemoData: () => void;
   onSyncQueueNow: () => void;
   onOpenQueueTab: () => void;
+  onOpenSettingsTab: () => void;
   onExportSummaryCSV: () => void;
 }
 
 export const TransactionFeed: React.FC<TransactionFeedProps> = ({
   transactions,
   pendingReceipts,
+  recurringRules,
   currency,
   monthlyBudget,
   isOffline,
@@ -60,6 +66,7 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
   onLoadDemoData,
   onSyncQueueNow,
   onOpenQueueTab,
+  onOpenSettingsTab,
   onExportSummaryCSV,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -85,6 +92,10 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
   };
 
   const currentMonthPrefix = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const recurringSummary = useMemo(
+    () => summarizeMonthlyRecurring(recurringRules),
+    [recurringRules]
+  );
 
   const stats = useMemo(() => {
     let monthExpenses = 0;
@@ -341,6 +352,38 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Active Recurring Summary Strip */}
+      {recurringSummary.activeCount > 0 && (
+        <section className="rounded-3xl bg-[#F4F6F9] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-white text-[#2563EB] flex items-center justify-center shrink-0">
+              <Repeat className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#0B1221] tabular-nums">
+                {recurringSummary.activeCount} recurring rule
+                {recurringSummary.activeCount > 1 ? 's' : ''} active ·{' '}
+                {formatCurrency(recurringSummary.monthlyExpenses, currency)}/mo bills
+                {recurringSummary.monthlyIncome > 0
+                  ? ` · +${formatCurrency(recurringSummary.monthlyIncome, currency)}/mo income`
+                  : ''}
+              </div>
+              <div className="text-[11px] text-[#526077]">
+                Automatically added to each new budget when due
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettingsTab}
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#0B1221] transition cursor-pointer shrink-0"
+          >
+            <span>Manage</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
 
       {/* Pending / Offline Queue Strip (Only shown when active) */}
       {pendingReceipts.length > 0 && (
@@ -609,8 +652,17 @@ export const TransactionFeed: React.FC<TransactionFeedProps> = ({
                             </div>
 
                             <div className="min-w-0 space-y-0.5">
-                              <div className="font-semibold text-[#0B1221] text-[15px] truncate">
-                                {tx.merchant}
+                              <div className="font-semibold text-[#0B1221] text-[15px] truncate flex items-center gap-1.5">
+                                <span className="truncate">{tx.merchant}</span>
+                                {(tx.source === 'recurring' || tx.recurringRuleId) && (
+                                  <span
+                                    title="Recurring entry"
+                                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] shrink-0"
+                                  >
+                                    <Repeat className="w-2.5 h-2.5" />
+                                    <span>Recurring</span>
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[13px] text-[#7C8BA1] truncate">
                                 {tx.category}

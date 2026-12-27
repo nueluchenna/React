@@ -1,4 +1,12 @@
-import { db, type Transaction, type PendingReceipt, type Budget, type AppSetting, setSetting } from '../db/db';
+import {
+  db,
+  type Transaction,
+  type PendingReceipt,
+  type Budget,
+  type AppSetting,
+  type RecurringRule,
+  setSetting,
+} from '../db/db';
 
 function escapeCsvCell(value: string | number | undefined | null): string {
   if (value === undefined || value === null) return '""';
@@ -119,6 +127,7 @@ export interface FullDatabaseBackup {
   pendingReceipts: PendingReceipt[];
   budgets: Budget[];
   settings: AppSetting[];
+  recurringRules?: RecurringRule[];
 }
 
 const SENSITIVE_SETTING_KEYS = new Set(['geminiApiKey', 'groqApiKey', 'openRouterApiKey']);
@@ -128,11 +137,12 @@ const SENSITIVE_SETTING_KEYS = new Set(['geminiApiKey', 'groqApiKey', 'openRoute
  * Exports entire IndexedDB state to a .json file (excluding secret API keys) and imports it back on any device.
  */
 export async function exportFullBackupJSON(): Promise<void> {
-  const [transactions, pendingReceipts, budgets, rawSettings] = await Promise.all([
+  const [transactions, pendingReceipts, budgets, rawSettings, recurringRules] = await Promise.all([
     db.transactions.toArray(),
     db.pendingReceipts.toArray(),
     db.budgets.toArray(),
     db.settings.toArray(),
+    db.recurringRules.toArray(),
   ]);
 
   // Never include secret API keys in exported backup files
@@ -140,12 +150,13 @@ export async function exportFullBackupJSON(): Promise<void> {
 
   const payload: FullDatabaseBackup = {
     app: 'Manni',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     transactions,
     pendingReceipts,
     budgets,
     settings: safeSettings,
+    recurringRules,
   };
 
   const jsonString = JSON.stringify(payload, null, 2);
@@ -166,10 +177,7 @@ export async function importFullBackupJSON(file: File): Promise<{
 
   await db.transaction(
     'rw',
-    db.transactions,
-    db.pendingReceipts,
-    db.budgets,
-    db.settings,
+    [db.transactions, db.pendingReceipts, db.budgets, db.settings, db.recurringRules],
     async () => {
       if (parsed.transactions?.length) {
         await db.transactions.bulkPut(parsed.transactions);
@@ -179,6 +187,9 @@ export async function importFullBackupJSON(file: File): Promise<{
       }
       if (parsed.budgets?.length) {
         await db.budgets.bulkPut(parsed.budgets);
+      }
+      if (parsed.recurringRules?.length) {
+        await db.recurringRules.bulkPut(parsed.recurringRules);
       }
       if (parsed.settings?.length) {
         for (const s of parsed.settings) {

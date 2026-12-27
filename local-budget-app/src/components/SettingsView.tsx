@@ -22,7 +22,9 @@ import {
   setSetting,
   CURRENCY_SYMBOLS,
   type Transaction,
+  type RecurringRule,
 } from '../db/db';
+import { RecurringManagerSection } from './RecurringManagerSection';
 import {
   exportSummaryCSV,
   exportItemizedCSV,
@@ -44,6 +46,7 @@ import { BUILTIN_FREE_OPENROUTER_VISION_MODELS } from '../services/openRouterRec
 
 interface SettingsViewProps {
   transactions: Transaction[];
+  recurringRules: RecurringRule[];
   currency: string;
   monthlyBudget: number;
   monthlySavingsGoal: number;
@@ -55,6 +58,7 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   transactions,
+  recurringRules,
   currency,
   monthlyBudget,
   monthlySavingsGoal,
@@ -348,13 +352,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleClearAllData = async () => {
-    await db.transaction('rw', db.transactions, db.pendingReceipts, db.budgets, async () => {
-      await db.transactions.clear();
-      await db.pendingReceipts.clear();
-      await db.budgets.clear();
-    });
+    await db.transaction(
+      'rw',
+      [db.transactions, db.pendingReceipts, db.budgets, db.recurringRules],
+      async () => {
+        await db.transactions.clear();
+        await db.pendingReceipts.clear();
+        await db.budgets.clear();
+        await db.recurringRules.clear();
+      }
+    );
     onSettingsChanged();
-    onShowToast('All local transactions and queued receipts cleared.');
+    onShowToast('All local transactions, recurring rules, and queued receipts cleared.');
   };
 
   const handleTestSyncAdapter = async (
@@ -478,6 +487,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </form>
+
+      {/* 2. Recurring Expenses & Income */}
+      <RecurringManagerSection
+        recurringRules={recurringRules}
+        currency={currency}
+        onShowToast={onShowToast}
+      />
 
       {/* 2. Built-in AI Receipt Scanner Status (Collapsed Developer Controls) */}
       <form

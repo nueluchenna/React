@@ -160,8 +160,27 @@ export interface Transaction {
   note: string;
   lineItems: LineItem[];
   receiptImageDataUrl?: string;
-  source: 'manual' | 'ai_receipt' | 'csv_import';
+  source: 'manual' | 'ai_receipt' | 'csv_import' | 'recurring';
   syncStatus: 'local_only' | 'pending_ai' | 'synced';
+  recurringRuleId?: string;
+}
+
+export type RecurrenceFrequency = 'weekly' | 'monthly' | 'yearly';
+
+export interface RecurringRule {
+  id: string;
+  type: 'expense' | 'income';
+  amount: number;
+  currency: string;
+  category: SpendeeCategory;
+  merchant: string;
+  note: string;
+  frequency: RecurrenceFrequency;
+  dayOfMonth?: number; // Preferred day (1-31) for monthly rules
+  nextRunDate: string; // ISO YYYY-MM-DD
+  lastGeneratedDate?: string; // ISO YYYY-MM-DD
+  active: boolean;
+  createdAt: number;
 }
 
 export interface PendingReceipt {
@@ -259,6 +278,7 @@ const db = new Dexie('SpendeeAIDB') as Dexie & {
   pendingReceipts: EntityTable<PendingReceipt, 'id'>;
   budgets: EntityTable<Budget, 'id'>;
   settings: EntityTable<AppSetting, 'key'>;
+  recurringRules: EntityTable<RecurringRule, 'id'>;
 };
 
 db.version(1).stores({
@@ -266,6 +286,15 @@ db.version(1).stores({
   pendingReceipts: 'id, createdAt, status',
   budgets: 'id, category, monthlyLimit',
   settings: 'key',
+});
+
+db.version(2).stores({
+  transactions:
+    'id, type, amount, currency, category, merchant, date, createdAt, source, syncStatus, recurringRuleId',
+  pendingReceipts: 'id, createdAt, status',
+  budgets: 'id, category, monthlyLimit',
+  settings: 'key',
+  recurringRules: 'id, active, frequency, nextRunDate, type, category',
 });
 
 // LocalStorage + IndexedDB settings helpers
