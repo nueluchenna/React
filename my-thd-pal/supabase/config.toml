@@ -1,0 +1,4 @@
+project_id = "thd-studyroom"
+
+[functions.create-livekit-token]
+verify_jwt = true

@@ -1,0 +1,325 @@
+import { useEffect, useState } from 'react';
+import { useLocalParticipant } from '@livekit/components-react';
+import {
+  Camera,
+  CameraOff,
+  Lock,
+  LogOut,
+  MessageSquare,
+  Mic,
+  MicOff,
+  MonitorOff,
+  MonitorUp,
+  Sparkles,
+} from 'lucide-react';
+import type { RoomMode } from '@/types/database';
+import type { PomodoroPhase } from '@/lib/pomodoro';
+import { LIVEKIT_VIDEO_CONSTRAINTS } from '@/lib/constants';
+import { ScreenShareConfirmModal } from '@/components/room/ScreenShareConfirmModal';
+
+interface RoomControlBarProps {
+  roomMode: RoomMode;
+  pomodoroPhase?: PomodoroPhase;
+  videoDeviceId?: string;
+  localBlurEnabled: boolean;
+  chatOpen: boolean;
+  unreadChatCount: number;
+  onToggleBlur: () => void;
+  onToggleChat: () => void;
+  onLeave: () => void;
+}
+
+export function RoomControlBar({
+  roomMode,
+  pomodoroPhase,
+  videoDeviceId,
+  localBlurEnabled,
+  chatOpen,
+  unreadChatCount,
+  onToggleBlur,
+  onToggleChat,
+  onLeave,
+}: RoomControlBarProps) {
+  const { localParticipant, isCameraEnabled, isMicrophoneEnabled, isScreenShareEnabled } =
+    useLocalParticipant();
+
+  const [busyControl, setBusyControl] = useState<'camera' | 'mic' | 'screen' | null>(null);
+  const [showScreenConfirm, setShowScreenConfirm] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+
+  const isSilentRoom = roomMode === 'silent';
+  const isPomodoroFocus = roomMode === 'pomodoro' && pomodoroPhase === 'focus';
+  const isPomodoroBreak = roomMode === 'pomodoro' && pomodoroPhase === 'break';
+  const micLocked = isSilentRoom || isPomodoroFocus;
+
+  useEffect(() => {
+    if (micLocked && isMicrophoneEnabled) {
+      void localParticipant.setMicrophoneEnabled(false);
+    }
+  }, [micLocked, isMicrophoneEnabled, localParticipant]);
+
+  const handleToggleCamera = async () => {
+    if (busyControl) return;
+    setMediaError(null);
+    setBusyControl('camera');
+    try {
+      await localParticipant.setCameraEnabled(
+        !isCameraEnabled,
+        {
+          ...(videoDeviceId ? { deviceId: videoDeviceId } : {}),
+          resolution: {
+            width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
+            height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
+            frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+          },
+          facingMode: 'user',
+        },
+        {
+          videoEncoding: {
+            maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.maxBitrate,
+            maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+          },
+          simulcast: true,
+        },
+      );
+    } catch (err) {
+      console.error('Camera toggle error:', err);
+      setMediaError('Could not toggle camera. Check browser camera permissions.');
+    } finally {
+      setBusyControl(null);
+    }
+  };
+
+  const handleToggleMic = async () => {
+    if (micLocked || busyControl) return;
+    setMediaError(null);
+    setBusyControl('mic');
+    try {
+      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+    } catch (err) {
+      console.error('Mic toggle error:', err);
+      setMediaError('Could not toggle microphone. Check browser mic permissions.');
+    } finally {
+      setBusyControl(null);
+    }
+  };
+
+  const handleScreenShareClick = async () => {
+    if (busyControl) return;
+    setMediaError(null);
+
+    if (isScreenShareEnabled) {
+      setBusyControl('screen');
+      try {
+        await localParticipant.setScreenShareEnabled(false);
+      } finally {
+        setBusyControl(null);
+      }
+      return;
+    }
+
+    setShowScreenConfirm(true);
+  };
+
+  const handleConfirmScreenShare = async () => {
+    setShowScreenConfirm(false);
+    setMediaError(null);
+    setBusyControl('screen');
+    try {
+      await localParticipant.setScreenShareEnabled(
+        true,
+        {
+          audio: false,
+          resolution: {
+            width: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.width,
+            height: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.height,
+            frameRate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
+          },
+          contentHint: 'detail',
+        },
+        {
+          screenShareEncoding: {
+            maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.maxBitrate,
+            maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
+          },
+        },
+      );
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'NotAllowedError')) {
+        console.error('Screen share error:', err);
+        setMediaError('Could not start screen sharing.');
+      }
+    } finally {
+      setBusyControl(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="sticky bottom-4 z-30 flex flex-col items-center gap-2 pointer-events-none px-4">
+        {mediaError && (
+          <div className="pointer-events-auto rounded-full bg-[#FEE2E2] px-4 py-1.5 text-xs font-semibold text-[#BE123C] shadow-md">
+            {mediaError}
+          </div>
+        )}
+
+        <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-2xl">
+          {/* Camera Toggle */}
+          <button
+            type="button"
+            disabled={busyControl !== null}
+            onClick={() => void handleToggleCamera()}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+              isCameraEnabled
+                ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
+                : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+            }`}
+          >
+            {isCameraEnabled ? (
+              <>
+                <Camera className="w-4 h-4" />
+                <span className="hidden sm:inline">Cam On</span>
+              </>
+            ) : (
+              <>
+                <CameraOff className="w-4 h-4 text-[#526077]" />
+                <span className="hidden sm:inline">Cam Off</span>
+              </>
+            )}
+          </button>
+
+          {/* Local Soft Blur Toggle */}
+          {isCameraEnabled && (
+            <button
+              type="button"
+              onClick={onToggleBlur}
+              title="Toggle soft blur on self-view"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                localBlurEnabled
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span className="hidden md:inline">Blur</span>
+            </button>
+          )}
+
+          {/* Mic Toggle */}
+          {micLocked ? (
+            <div
+              title={
+                isSilentRoom
+                  ? 'Microphones are disabled in Silent Library'
+                  : 'Microphones unlock during the 10-minute break'
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] text-xs sm:text-sm font-semibold text-[#7C8BA1] cursor-not-allowed select-none"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {isSilentRoom ? 'Mic Locked' : 'Focus Mute'}
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busyControl !== null}
+              onClick={() => void handleToggleMic()}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+                isMicrophoneEnabled
+                  ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+              }`}
+            >
+              {isMicrophoneEnabled ? (
+                <>
+                  <Mic className="w-4 h-4" />
+                  <span className="hidden sm:inline">Mic On</span>
+                </>
+              ) : (
+                <>
+                  <MicOff className="w-4 h-4 text-[#526077]" />
+                  <span className="hidden sm:inline">Muted</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {/* Screen Share Toggle */}
+          <button
+            type="button"
+            disabled={busyControl !== null}
+            onClick={() => void handleScreenShareClick()}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+              isScreenShareEnabled
+                ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+            }`}
+          >
+            {isScreenShareEnabled ? (
+              <>
+                <MonitorOff className="w-4 h-4" />
+                <span className="hidden sm:inline">Stop Share</span>
+              </>
+            ) : (
+              <>
+                <MonitorUp className="w-4 h-4 text-[#526077]" />
+                <span className="hidden sm:inline">Share Screen</span>
+              </>
+            )}
+          </button>
+
+          {/* Break Chat Toggle */}
+          {roomMode === 'pomodoro' && (
+            <button
+              type="button"
+              disabled={!isPomodoroBreak}
+              onClick={onToggleChat}
+              title={
+                isPomodoroBreak
+                  ? 'Open break text chat'
+                  : 'Break chat unlocks during the 10-minute break'
+              }
+              className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition ${
+                !isPomodoroBreak
+                  ? 'bg-[#F4F6F9] text-[#7C8BA1] cursor-not-allowed'
+                  : chatOpen
+                    ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white cursor-pointer'
+                    : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] cursor-pointer'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {isPomodoroBreak ? 'Break Chat' : 'Chat Quiet'}
+              </span>
+              {isPomodoroBreak && unreadChatCount > 0 && !chatOpen && (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold tabular-nums">
+                  {unreadChatCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          <div className="w-px h-6 bg-[#E2E8F0] mx-0.5 hidden sm:block" />
+
+          {/* Leave Room Danger Pill */}
+          <button
+            type="button"
+            onClick={onLeave}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] text-xs sm:text-sm font-semibold transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Leave</span>
+          </button>
+        </div>
+      </div>
+
+      {showScreenConfirm && (
+        <ScreenShareConfirmModal
+          onCancel={() => setShowScreenConfirm(false)}
+          onConfirm={() => void handleConfirmScreenShare()}
+        />
+      )}
+    </>
+  );
+}

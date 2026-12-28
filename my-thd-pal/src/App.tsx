@@ -1,0 +1,76 @@
+import { useEffect, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { useAuthStore } from '@/store/useAuthStore';
+import { LoginPage } from '@/pages/LoginPage';
+import { LobbyPage } from '@/pages/LobbyPage';
+import { RoomPage } from '@/pages/RoomPage';
+import { LegalPage } from '@/pages/LegalPage';
+
+function FullScreenLoader() {
+  return (
+    <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center">
+      <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] text-xs font-semibold text-[#526077]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+        Loading THD StudyRoom...
+      </div>
+    </div>
+  );
+}
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <FullScreenLoader />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function RedirectIfAuthed({ children }: { children: ReactNode }) {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <FullScreenLoader />;
+  if (user) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+export default function App() {
+  const initAuth = useAuthStore((s) => s.initAuth);
+
+  useEffect(() => {
+    const unsubscribe = initAuth();
+    return unsubscribe;
+  }, [initAuth]);
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <RedirectIfAuthed>
+              <LoginPage />
+            </RedirectIfAuthed>
+          }
+        />
+        <Route
+          path="/"
+          element={
+            <RequireAuth>
+              <LobbyPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/room/:slug"
+          element={
+            <RequireAuth>
+              <RoomPage />
+            </RequireAuth>
+          }
+        />
+        <Route path="/impressum" element={<LegalPage variant="impressum" />} />
+        <Route path="/datenschutz" element={<LegalPage variant="datenschutz" />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}

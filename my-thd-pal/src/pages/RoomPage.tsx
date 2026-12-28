@@ -1,0 +1,653 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LiveKitRoom, RoomAudioRenderer, useParticipants } from '@livekit/components-react';
+import type { RoomOptions } from 'livekit-client';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Bell,
+  BellOff,
+  Clock,
+  Coffee,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  VolumeX,
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import type { Room } from '@/types/database';
+import { calculatePomodoroState, type PomodoroPhase } from '@/lib/pomodoro';
+import { playGentleChime } from '@/lib/chime';
+import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
+import { useRoomSessions } from '@/hooks/useRoomSessions';
+import { PreJoinModal } from '@/components/PreJoinModal';
+import { VideoGrid } from '@/components/room/VideoGrid';
+import { RoomControlBar } from '@/components/room/RoomControlBar';
+import { BreakChatDrawer } from '@/components/room/BreakChatDrawer';
+import { ReportUserModal } from '@/components/room/ReportUserModal';
+import { GoalEditModal } from '@/components/room/GoalEditModal';
+
+interface LiveKitTokenResponse {
+  token: string;
+  url: string;
+  room: {
+    id: string;
+    slug: string;
+    name: string;
+    mode: 'silent' | 'pomodoro';
+  };
+}
+
+function LiveParticipantCountPill() {
+  const participants = useParticipants();
+  return (
+    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#EBF0F5] text-xs font-semibold text-[#0B1221] tabular-nums">
+      <Users className="w-3.5 h-3.5 text-[#0D9488]" />
+      {participants.length} live
+    </span>
+  );
+}
+
+export function RoomPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const { preJoinConfig, setPreJoinConfig, clearPreJoinConfig } = useRoomStore();
+
+  const [room, setRoom] = useState<Room | null>(null);
+  const [loadingRoom, setLoadingRoom] = useState(true);
+  const [roomError, setRoomError] = useState<string | null>(null);
+
+  const [livekitToken, setLivekitToken] = useState<string | null>(null);
+  const [livekitUrl, setLivekitUrl] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  const [localBlurEnabled, setLocalBlurEnabled] = useState(false);
+  const [chimeMuted, setChimeMuted] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const [hiddenUserIds, setHiddenUserIds] = useState<Set<string>>(() => new Set());
+  const [reportTarget, setReportTarget] = useState<{
+    userId: string;
+    displayName: string;
+  } | null>(null);
+  const [editingGoal, setEditingGoal] = useState(false);
+
+  const activeSessionIdRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<PomodoroPhase | null>(null);
+
+  const { sessionsByUserId, refreshSessions } = useRoomSessions(room?.id ?? null);
+
+  const activeConfig =
+    preJoinConfig && preJoinConfig.roomSlug === slug ? preJoinConfig : null;
+
+  useEffect(() => {
+    if (activeConfig) {
+      setLocalBlurEnabled(activeConfig.backgroundBlur);
+    }
+  }, [activeConfig]);
+
+  useEffect(() => {
+    if (!slug) {
+      setRoomError('Missing room slug.');
+      setLoadingRoom(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingRoom(true);
+    setRoomError(null);
+
+    supabase
+      .from('rooms')
+      .select('*')
+      .eq('slug', slug)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setRoomError(error.message);
+        } else if (!data) {
+          setRoomError('Study room not found.');
+        } else {
+          setRoom(data);
+        }
+        setLoadingRoom(false);
+      });
+
+    const channel = supabase
+      .channel(`room-meta-${slug}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `slug=eq.${slug}` },
+        (payload) => {
+          if (payload.new) {
+            setRoom(payload.new as Room);
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      void supabase.removeChannel(channel);
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (room?.mode !== 'pomodoro') return;
+    const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [room?.mode]);
+
+  const pomodoroState = useMemo(() => {
+    if (!room || room.mode !== 'pomodoro') return null;
+    return calculatePomodoroState(
+      room.cycle_anchor_at,
+      room.focus_minutes,
+      room.break_minutes,
+      nowMs,
+    );
+  }, [room, nowMs]);
+
+  useEffect(() => {
+    if (!pomodoroState) return;
+    const currentPhase = pomodoroState.phase;
+    const prevPhase = prevPhaseRef.current;
+
+    if (prevPhase && prevPhase !== currentPhase) {
+      if (!chimeMuted) {
+        playGentleChime(currentPhase);
+      }
+      if (currentPhase === 'focus') {
+        setChatOpen(false);
+      }
+    }
+
+    prevPhaseRef.current = currentPhase;
+  }, [pomodoroState, chimeMuted]);
+
+  const closeActiveSession = useCallback(async () => {
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId) return;
+    activeSessionIdRef.current = null;
+    await supabase
+      .from('room_sessions')
+      .update({ left_at: new Date().toISOString() })
+      .eq('id', sessionId);
+  }, []);
+
+  const connectToRoom = useCallback(async () => {
+    if (!room || !activeConfig || !user) return;
+
+    setConnecting(true);
+    setConnectionError(null);
+
+    try {
+      const { data, error } = await supabase.functions.invoke<LiveKitTokenResponse>(
+        'create-livekit-token',
+        {
+          body: { roomSlug: room.slug },
+        },
+      );
+
+      if (error || !data?.token) {
+        const msg =
+          error?.message ||
+          'Could not obtain LiveKit room token. Make sure the create-livekit-token Edge Function is deployed with LIVEKIT_API_KEY, LIVEKIT_API_SECRET, and LIVEKIT_URL.';
+        setConnectionError(msg);
+        setConnecting(false);
+        return;
+      }
+
+      await supabase
+        .from('room_sessions')
+        .update({ left_at: new Date().toISOString() })
+        .eq('room_id', room.id)
+        .eq('user_id', user.id)
+        .is('left_at', null);
+
+      const { data: sessionRow, error: sessionErr } = await supabase
+        .from('room_sessions')
+        .insert({
+          room_id: room.id,
+          user_id: user.id,
+          current_goal: activeConfig.goal,
+          course_tag: activeConfig.courseTag || null,
+          goal_completed: false,
+        })
+        .select('id')
+        .single();
+
+      if (sessionErr) {
+        console.error('Failed to record room_session:', sessionErr.message);
+      } else if (sessionRow) {
+        activeSessionIdRef.current = sessionRow.id;
+        void refreshSessions();
+      }
+
+      setLivekitToken(data.token);
+      setLivekitUrl(data.url || import.meta.env.VITE_LIVEKIT_URL || '');
+    } catch (err) {
+      setConnectionError(
+        err instanceof Error ? err.message : 'Unexpected error connecting to study room.',
+      );
+    } finally {
+      setConnecting(false);
+    }
+  }, [room, activeConfig, user, refreshSessions]);
+
+  useEffect(() => {
+    if (!room || !activeConfig || livekitToken) return;
+    void connectToRoom();
+  }, [room, activeConfig, livekitToken, connectToRoom]);
+
+  useEffect(() => {
+    return () => {
+      void closeActiveSession();
+    };
+  }, [closeActiveSession]);
+
+  const handleLeaveRoom = useCallback(async () => {
+    await closeActiveSession();
+    clearPreJoinConfig();
+    navigate('/');
+  }, [closeActiveSession, clearPreJoinConfig, navigate]);
+
+  const localSession = user ? sessionsByUserId[user.id]?.session : undefined;
+
+  const handleToggleLocalGoal = useCallback(async () => {
+    const sessionId = activeSessionIdRef.current ?? localSession?.id;
+    if (!sessionId) return;
+    const nextCompleted = !(localSession?.goal_completed ?? false);
+    const { error } = await supabase
+      .from('room_sessions')
+      .update({ goal_completed: nextCompleted })
+      .eq('id', sessionId);
+    if (!error) {
+      void refreshSessions();
+    }
+  }, [localSession?.id, localSession?.goal_completed, refreshSessions]);
+
+  const handleSaveLocalGoal = useCallback(
+    async (goal: string, courseTag: string) => {
+      const sessionId = activeSessionIdRef.current ?? localSession?.id;
+      if (!sessionId) return;
+      const { error } = await supabase
+        .from('room_sessions')
+        .update({
+          current_goal: goal,
+          course_tag: courseTag || null,
+          goal_completed: false,
+        })
+        .eq('id', sessionId);
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (activeConfig) {
+        setPreJoinConfig({
+          ...activeConfig,
+          goal,
+          courseTag,
+        });
+      }
+      void refreshSessions();
+    },
+    [localSession?.id, activeConfig, setPreJoinConfig, refreshSessions],
+  );
+
+  const handleToggleHideUser = useCallback((userId: string) => {
+    setHiddenUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else {
+        next.add(userId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleHideUserLocally = useCallback((userId: string) => {
+    setHiddenUserIds((prev) => {
+      const next = new Set(prev);
+      next.add(userId);
+      return next;
+    });
+  }, []);
+
+  const handleToggleChat = useCallback(() => {
+    setChatOpen((prev) => {
+      const next = !prev;
+      if (next) setUnreadChatCount(0);
+      return next;
+    });
+  }, []);
+
+  const handleUnreadIncrement = useCallback(() => {
+    setUnreadChatCount((prev) => prev + 1);
+  }, []);
+
+  const roomOptions: RoomOptions = useMemo(
+    () => ({
+      adaptiveStream: true,
+      dynacast: true,
+      stopLocalTrackOnUnpublish: true,
+      videoCaptureDefaults: {
+        ...(activeConfig?.videoDeviceId ? { deviceId: activeConfig.videoDeviceId } : {}),
+        resolution: {
+          width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
+          height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
+          frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+        },
+        facingMode: 'user',
+      },
+      publishDefaults: {
+        videoEncoding: {
+          maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.maxBitrate,
+          maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+        },
+        screenShareEncoding: {
+          maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.maxBitrate,
+          maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
+        },
+        simulcast: true,
+        stopMicTrackOnMute: true,
+      },
+    }),
+    [activeConfig?.videoDeviceId],
+  );
+
+  if (loadingRoom) {
+    return (
+      <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center">
+        <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] text-xs font-semibold text-[#526077]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+          Loading study room...
+        </div>
+      </div>
+    );
+  }
+
+  if (roomError || !room) {
+    return (
+      <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center p-5">
+        <div className="bg-[#F4F6F9] rounded-3xl max-w-md w-full p-7 text-center space-y-4">
+          <AlertCircle className="w-8 h-8 text-[#BE123C] mx-auto" />
+          <h1 className="text-xl font-display font-extrabold">Unable to open room</h1>
+          <p className="text-sm text-[#526077]">{roomError || 'Room not found.'}</p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Lobby
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeConfig) {
+    const activeTags = Array.from(
+      new Set(
+        Object.values(sessionsByUserId)
+          .map((item) => item.session.course_tag?.trim())
+          .filter((tag): tag is string => Boolean(tag)),
+      ),
+    );
+
+    return (
+      <div className="min-h-screen bg-white text-[#0B1221]">
+        <PreJoinModal
+          room={room}
+          activeTags={activeTags}
+          onClose={() => navigate('/')}
+          onConfirmJoin={(config: PreJoinConfig) => setPreJoinConfig(config)}
+        />
+      </div>
+    );
+  }
+
+  if (connectionError) {
+    return (
+      <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center p-5">
+        <div className="bg-[#F4F6F9] rounded-3xl max-w-lg w-full p-7 space-y-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-6 h-6 text-[#B45309] shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h1 className="text-xl font-display font-extrabold text-[#0B1221]">
+                Couldn&apos;t connect to {room.name}
+              </h1>
+              <p className="text-sm text-[#526077] leading-relaxed">{connectionError}</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] text-xs text-[#526077] space-y-1.5">
+            <p className="font-semibold text-[#0B1221]">Checklist:</p>
+            <p>
+              1. Deploy <code className="text-[#0B1221]">create-livekit-token</code> to
+              Supabase Edge Functions.
+            </p>
+            <p>
+              2. Set secrets <code className="text-[#0B1221]">LIVEKIT_API_KEY</code>,{' '}
+              <code className="text-[#0B1221]">LIVEKIT_API_SECRET</code>, and{' '}
+              <code className="text-[#0B1221]">LIVEKIT_URL</code> in Supabase.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-sm font-semibold text-[#0B1221] transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Lobby
+            </Link>
+            <button
+              type="button"
+              onClick={() => void connectToRoom()}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Retry Connection
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (connecting || !livekitToken || !livekitUrl) {
+    return (
+      <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center">
+        <div className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-[#F4F6F9] text-sm font-semibold text-[#526077]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+          Joining {room.name}...
+        </div>
+      </div>
+    );
+  }
+
+  const isBreakPhase = pomodoroState?.phase === 'break';
+
+  return (
+    <LiveKitRoom
+      token={livekitToken}
+      serverUrl={livekitUrl}
+      connect
+      audio={false}
+      video={activeConfig.cameraEnabled}
+      options={roomOptions}
+      onDisconnected={() => {
+        void closeActiveSession();
+      }}
+      onError={(err) => {
+        console.error('LiveKit room error:', err);
+      }}
+      className="min-h-screen bg-white text-[#0B1221] flex flex-col"
+    >
+      {/* Sticky Minimal White Room Top Bar */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#F1F5F9]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => void handleLeaveRoom()}
+              aria-label="Leave room and return to lobby"
+              className="w-9 h-9 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-display font-extrabold text-base sm:text-lg text-[#0B1221] truncate">
+                  {room.name}
+                </h1>
+                {room.mode === 'silent' && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0FDFA] text-[#0F766E] shrink-0">
+                    <VolumeX className="w-3 h-3" />
+                    Silent Mode
+                  </span>
+                )}
+              </div>
+              <p className="hidden md:flex items-center gap-1.5 text-[11px] text-[#526077]">
+                <ShieldCheck className="w-3 h-3 text-[#0D9488]" />
+                {PRIVACY_NOTICE}
+              </p>
+            </div>
+          </div>
+
+          {/* Right: Synced Pomodoro Timer + Chime Mute + Live Count */}
+          <div className="flex items-center gap-2 shrink-0">
+            {pomodoroState && (
+              <div className="flex items-center gap-1.5">
+                <div
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tabular-nums ${
+                    isBreakPhase
+                      ? 'bg-[#F0FDFA] text-[#0F766E]'
+                      : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  }`}
+                >
+                  {isBreakPhase ? (
+                    <Coffee className="w-3.5 h-3.5 text-[#0D9488]" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5 text-[#2563EB]" />
+                  )}
+                  <span>{isBreakPhase ? 'Break' : 'Focus'}</span>
+                  <span className="font-display font-bold text-sm">
+                    {pomodoroState.formattedTime}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setChimeMuted((prev) => !prev)}
+                  title={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
+                  aria-label={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
+                  className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer"
+                >
+                  {chimeMuted ? (
+                    <BellOff className="w-3.5 h-3.5 text-[#7C8BA1]" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 text-[#0D9488]" />
+                  )}
+                </button>
+              </div>
+            )}
+
+            <LiveParticipantCountPill />
+          </div>
+        </div>
+      </header>
+
+      {/* Synchronized Break Phase Banner */}
+      {isBreakPhase && pomodoroState && (
+        <div className="bg-[#F0FDFA] border-b border-[#CCFBF1]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#0F766E]">
+              <Coffee className="w-4 h-4 text-[#0D9488] shrink-0" />
+              <span>
+                <strong>10-minute break</strong> — stretch, grab water, or unmute &amp; chat
+                before the next focus block.
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleChat}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold transition cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              {chatOpen ? 'Hide Break Chat' : 'Open Break Chat'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Responsive Video Grid / Spotlight Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col">
+        <VideoGrid
+          sessionsByUserId={sessionsByUserId}
+          localBlurEnabled={localBlurEnabled}
+          hiddenUserIds={hiddenUserIds}
+          onToggleHideUser={handleToggleHideUser}
+          onReportUser={(userId, displayName) => setReportTarget({ userId, displayName })}
+          onToggleLocalGoal={() => void handleToggleLocalGoal()}
+          onEditLocalGoal={() => setEditingGoal(true)}
+        />
+      </main>
+
+      <RoomAudioRenderer />
+
+      {room.mode === 'pomodoro' && (
+        <BreakChatDrawer
+          roomId={room.id}
+          isOpen={chatOpen}
+          isBreakPhase={Boolean(isBreakPhase)}
+          onClose={() => setChatOpen(false)}
+          onUnreadIncrement={handleUnreadIncrement}
+        />
+      )}
+
+      <RoomControlBar
+        roomMode={room.mode}
+        pomodoroPhase={pomodoroState?.phase}
+        videoDeviceId={activeConfig.videoDeviceId}
+        localBlurEnabled={localBlurEnabled}
+        chatOpen={chatOpen}
+        unreadChatCount={unreadChatCount}
+        onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
+        onToggleChat={handleToggleChat}
+        onLeave={() => void handleLeaveRoom()}
+      />
+
+      {editingGoal && (
+        <GoalEditModal
+          initialGoal={localSession?.current_goal ?? activeConfig.goal}
+          initialCourseTag={localSession?.course_tag ?? activeConfig.courseTag}
+          onClose={() => setEditingGoal(false)}
+          onSave={handleSaveLocalGoal}
+        />
+      )}
+
+      {reportTarget && (
+        <ReportUserModal
+          roomId={room.id}
+          reportedUserId={reportTarget.userId}
+          reportedDisplayName={reportTarget.displayName}
+          onClose={() => setReportTarget(null)}
+          onHideUserLocally={handleHideUserLocally}
+        />
+      )}
+    </LiveKitRoom>
+  );
+}
