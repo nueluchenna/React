@@ -12,6 +12,8 @@
   "dependencies": {
     "@livekit/components-react": "^2.9.9",
     "@supabase/supabase-js": "^2.49.4",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "livekit-client": "^2.11.4",
     "lucide-react": "^0.487.0",
     "react": "^19.1.0",
