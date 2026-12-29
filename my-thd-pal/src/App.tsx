@@ -8,6 +8,7 @@ import { LoginPage } from '@/pages/LoginPage';
 import { LobbyPage } from '@/pages/LobbyPage';
 import { RoomPage } from '@/pages/RoomPage';
 import { LegalPage } from '@/pages/LegalPage';
+import { AdminUsagePage } from '@/pages/AdminUsagePage';
 
 function FullScreenLoader() {
   return (
@@ -66,6 +67,14 @@ export default function App() {
           element={
             <RequireAuth>
               <RoomPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth>
+              <AdminUsagePage />
             </RequireAuth>
           }
         />

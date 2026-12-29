@@ -47,3 +47,24 @@ export const LIVEKIT_VIDEO_CONSTRAINTS = {
 
 export const PRIVACY_NOTICE =
   'Live streams only — video and audio are never recorded or stored.';
+
+export const ADMIN_EMAILS = ['uchenna.thankgod-ojali@stud.th-deg.de'] as const;
+
+export function isAdminEmail(email: string | undefined | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.includes(
+    email.trim().toLowerCase() as (typeof ADMIN_EMAILS)[number],
+  );
+}
+
+/**
+ * Free-tier usage limits for the KPI dashboard.
+ */
+export const FREE_TIER_LIMITS = {
+  livekitMonthlyParticipantMinutes: 5_000,
+  livekitMonthlyEgressGb: 50,
+  livekitConcurrentParticipants: 100,
+  supabaseMonthlyActiveUsers: 50_000,
+  supabaseRealtimeConnections: 200,
+  brevoDailyEmails: 300,
+} as const;

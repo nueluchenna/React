@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { LogOut, SlidersHorizontal, Video } from 'lucide-react';
+import { BarChart3, LogOut, SlidersHorizontal, Video } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { isAdminEmail } from '@/lib/constants';
 
 interface NavbarProps {
   onOpenSettings?: () => void;
@@ -34,6 +35,17 @@ export function Navbar({ onOpenSettings }: NavbarProps) {
                   </span>
                 )}
               </div>
+            )}
+
+            {isAdminEmail(user.email) && (
+              <Link
+                to="/admin"
+                aria-label="Usage KPIs"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-xs font-semibold text-[#1D4ED8] transition"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">KPIs</span>
+              </Link>
             )}
 
             {onOpenSettings && (
