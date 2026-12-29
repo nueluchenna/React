@@ -49,6 +49,7 @@ interface ScanInputCardProps {
   onBarcodeChange: (val: string) => void;
   onInStorePriceChange: (val: string) => void;
   onImageSelect: (dataUrl: string | null, label: string) => void;
+  onOpenBarcodeScanner: () => void;
   onSubmit: () => void;
   onSelectPreset: (preset: DemoPreset) => void;
 }
@@ -65,6 +66,7 @@ export function ScanInputCard({
   onBarcodeChange,
   onInStorePriceChange,
   onImageSelect,
+  onOpenBarcodeScanner,
   onSubmit,
   onSelectPreset,
 }: ScanInputCardProps) {
@@ -239,6 +241,15 @@ export function ScanInputCard({
           >
             <Camera className="w-4 h-4" />
             <span>Snap photo / tag</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenBarcodeScanner}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-sm transition cursor-pointer"
+          >
+            <Barcode className="w-4 h-4" />
+            <span>Scan barcode</span>
           </button>
 
           <span className="text-xs text-[#526077] ml-auto tabular-nums">

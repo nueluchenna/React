@@ -1,17 +1,53 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, ScanSearch, SlidersHorizontal, Tag } from "lucide-react";
+import {
+  BarChart3,
+  Clock,
+  ScanSearch,
+  SlidersHorizontal,
+  Tag,
+} from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/", label: "Check", icon: ScanSearch },
   { href: "/history", label: "History", icon: Clock },
-  { href: "/profile", label: "Sizes & Region", icon: SlidersHorizontal },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/profile", label: "Profile", icon: SlidersHorizontal },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [runtimeMode, setRuntimeMode] = useState<"mock" | "hybrid" | "live">(
+    "mock"
+  );
+
+  useEffect(() => {
+    fetch("/api/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { mode?: "mock" | "hybrid" | "live" } | null) => {
+        if (data?.mode) setRuntimeMode(data.mode);
+      })
+      .catch(() => {
+        // Keep default mock indicator
+      });
+  }, []);
+
+  const statusLabel =
+    runtimeMode === "live"
+      ? "Live Mode"
+      : runtimeMode === "hybrid"
+        ? "Hybrid Mode"
+        : "Demo Mode";
+
+  const statusDot =
+    runtimeMode === "live"
+      ? "bg-[#0D9488]"
+      : runtimeMode === "hybrid"
+        ? "bg-[#2563EB]"
+        : "bg-[#0D9488]";
 
   return (
     <div className="min-h-screen bg-white text-[#0B1221] flex flex-col">
@@ -53,10 +89,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* Right: Status Pill */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EBF0F5] text-[#0B1221]">
-            <span className="w-2 h-2 rounded-full bg-[#0D9488]" />
-            <span>Demo Mode</span>
-          </div>
+          <Link
+            href="/analytics"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] transition"
+          >
+            <span className={`w-2 h-2 rounded-full ${statusDot}`} />
+            <span>{statusLabel}</span>
+          </Link>
         </div>
       </header>
 
@@ -68,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Flat Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-3 py-2 flex items-center justify-around"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E6EAF0] px-2 py-2 flex items-center justify-around"
       >
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.href;
@@ -77,7 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-1 px-4 py-1.5 rounded-full transition ${
+              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-full transition ${
                 active
                   ? "text-[#0B1221] font-semibold"
                   : "text-[#7C8BA1] font-medium"

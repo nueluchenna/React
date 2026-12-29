@@ -15,6 +15,7 @@ import type {
   RankedListing,
   SourceUpdatePayload,
 } from "@/lib/types";
+import { trackEvent } from "@/lib/analytics";
 import { formatMoney } from "@/lib/pipeline/verdict";
 
 interface ListingFeedProps {
@@ -223,6 +224,13 @@ export function ListingFeed({
                     href={listing.url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() =>
+                      trackEvent("listing_clicked", {
+                        source: listing.source,
+                        type: listing.type,
+                        placement: "feed_row",
+                      })
+                    }
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-xs transition"
                   >
                     <span>Open</span>
@@ -254,6 +262,12 @@ export function ListingFeed({
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() =>
+                  trackEvent("deeplink_clicked", {
+                    source: link.source,
+                    type: link.type,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-[#EBF0F5] text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] transition"
               >
                 <span>{link.label}</span>

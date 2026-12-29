@@ -7,6 +7,7 @@ import {
   loadUserProfile,
   saveUserProfile,
 } from "@/lib/storage";
+import { trackEvent } from "@/lib/analytics";
 import type { Region, UserProfile } from "@/lib/types";
 
 const SHOE_SIZES = [
@@ -48,6 +49,11 @@ export default function ProfilePage() {
     e.preventDefault();
     const updated = saveUserProfile(profile);
     setProfile(updated);
+    trackEvent("profile_updated", {
+      region: updated.region,
+      strictSizeFilter: updated.strictSizeFilter,
+      includeSecondhand: updated.includeSecondhand,
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };

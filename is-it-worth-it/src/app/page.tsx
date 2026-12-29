@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
+import { BarcodeScannerModal } from "@/components/scan/BarcodeScannerModal";
 import { IdentifiedBanner } from "@/components/scan/IdentifiedBanner";
 import { ListingFeed } from "@/components/scan/ListingFeed";
 import {
@@ -9,6 +10,7 @@ import {
   type DemoPreset,
 } from "@/components/scan/ScanInputCard";
 import { VerdictCard } from "@/components/scan/VerdictCard";
+import { trackEvent } from "@/lib/analytics";
 import {
   appendScanHistory,
   DEFAULT_PROFILE,
@@ -39,6 +41,7 @@ export default function HomePage() {
   const [inStorePrice, setInStorePrice] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageLabel, setImageLabel] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const [isChecking, setIsChecking] = useState(false);
   const [stageMessage, setStageMessage] = useState<string | null>(null);
@@ -93,6 +96,14 @@ export default function HomePage() {
     resetResults();
     setIsChecking(true);
     setStageMessage("Starting price check...");
+
+    const checkStartedAt = Date.now();
+    trackEvent("price_check_started", {
+      hasImage: Boolean(imagePreview),
+      hasBarcode: Boolean(effectiveBarcode.trim()),
+      hasInStorePrice: Boolean(parsedPrice && parsedPrice > 0),
+      region: profile.region,
+    });
 
     let latestProduct: IdentifiedProduct | null = null;
     let latestListingCount = 0;
@@ -164,6 +175,18 @@ export default function HomePage() {
               setVerdict(event.verdict);
               setDeepLinks(event.deepLinks);
               if (latestProduct) {
+                const bestSavings = Math.max(
+                  event.verdict.savingsVsNew ?? 0,
+                  event.verdict.savingsVsUsed ?? 0,
+                  0
+                );
+                trackEvent("verdict_received", {
+                  verdict: event.verdict.kind,
+                  matchedBy: latestProduct.matchedBy,
+                  bestSavings: Math.round(bestSavings * 100) / 100,
+                  latencyMs: Date.now() - checkStartedAt,
+                  region: profile.region,
+                });
                 appendScanHistory({
                   id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                   createdAt: new Date().toISOString(),
@@ -260,8 +283,19 @@ export default function HomePage() {
           setImagePreview(url);
           setImageLabel(label);
         }}
+        onOpenBarcodeScanner={() => setScannerOpen(true)}
         onSubmit={() => void runCheck()}
         onSelectPreset={handleSelectPreset}
+      />
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={(code) => {
+          setBarcode(code);
+          trackEvent("barcode_scanned", { codeLength: code.length });
+          void runCheck({ barcode: code });
+        }}
       />
 
       {/* Live Streaming Stage Pill */}

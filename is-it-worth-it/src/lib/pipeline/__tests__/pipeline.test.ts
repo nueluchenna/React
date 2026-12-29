@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { extractPriceFromText } from "@/lib/adapters/live/serper";
+import { computeAnalyticsSummary } from "@/lib/analytics";
+import { buildMarketplaceCacheKey, resultCache } from "@/lib/cache";
 import { buildDeepLinks } from "@/lib/deeplinks/builders";
 import {
   computeBuyerFee,
@@ -253,5 +256,75 @@ describe("buildDeepLinks", () => {
     expect(kleinanzeigen?.url).toContain("kleinanzeigen.de/s-sortierung:preis");
     expect(ebay?.url).toContain("www.ebay.de/sch/i.html");
     expect(ebay?.url).toContain("LH_ItemCondition=3000");
+  });
+});
+
+describe("extractPriceFromText", () => {
+  it("extracts EUR, USD, and GBP prices from search snippets", () => {
+    expect(extractPriceFromText("Adidas Samba OG €89.95")).toBe(89.95);
+    expect(extractPriceFromText("Verkaufe für 65,50 € VB")).toBe(65.5);
+    expect(extractPriceFromText("Only $120 in stock")).toBe(120);
+    expect(extractPriceFromText("No price mentioned")).toBeNull();
+  });
+});
+
+describe("resultCache", () => {
+  it("caches and retrieves normalized results by source, query, region, and size", () => {
+    resultCache.clear();
+    const key = buildMarketplaceCacheKey("ebay", "Adidas Samba OG", "DE", "43");
+    expect(resultCache.get(key)).toBeNull();
+    resultCache.set(key, { ok: true }, 10_000);
+    expect(resultCache.get(key)).toEqual({ ok: true });
+    expect(resultCache.stats().hits).toBe(1);
+    expect(resultCache.stats().misses).toBe(1);
+  });
+});
+
+describe("computeAnalyticsSummary", () => {
+  it("aggregates total savings, verdict counts, latency, and marketplace clicks", () => {
+    const summary = computeAnalyticsSummary([
+      {
+        id: "1",
+        name: "verdict_received",
+        timestamp: "2026-12-29T10:00:00.000Z",
+        props: {
+          verdict: "walk_away",
+          matchedBy: "vision",
+          bestSavings: 34.5,
+          latencyMs: 1400,
+        },
+      },
+      {
+        id: "2",
+        name: "verdict_received",
+        timestamp: "2026-12-29T10:05:00.000Z",
+        props: {
+          verdict: "buy_here",
+          matchedBy: "barcode",
+          bestSavings: 0,
+          latencyMs: 1000,
+        },
+      },
+      {
+        id: "3",
+        name: "listing_clicked",
+        timestamp: "2026-12-29T10:06:00.000Z",
+        props: { source: "vinted", type: "used" },
+      },
+      {
+        id: "4",
+        name: "deeplink_clicked",
+        timestamp: "2026-12-29T10:07:00.000Z",
+        props: { source: "vinted", type: "used" },
+      },
+    ]);
+
+    expect(summary.totalChecks).toBe(2);
+    expect(summary.totalSavingsFound).toBe(34.5);
+    expect(summary.averageLatencyMs).toBe(1200);
+    expect(summary.verdictBreakdown.walk_away).toBe(1);
+    expect(summary.verdictBreakdown.buy_here).toBe(1);
+    expect(summary.totalOutboundClicks).toBe(2);
+    expect(summary.sourceClicks.vinted).toBe(2);
   });
 });

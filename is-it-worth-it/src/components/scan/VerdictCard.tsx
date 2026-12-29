@@ -8,6 +8,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import type { Verdict } from "@/lib/types";
+import { trackEvent } from "@/lib/analytics";
 import { formatMoney } from "@/lib/pipeline/verdict";
 
 interface VerdictCardProps {
@@ -122,6 +123,13 @@ export function VerdictCard({ verdict }: VerdictCardProps) {
               href={verdict.bestNew.url}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() =>
+                trackEvent("listing_clicked", {
+                  source: verdict.bestNew!.source,
+                  type: "new",
+                  placement: "verdict_card",
+                })
+              }
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] font-semibold text-xs transition"
             >
               <span>View offer</span>
@@ -179,6 +187,13 @@ export function VerdictCard({ verdict }: VerdictCardProps) {
               href={verdict.bestUsed.url}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() =>
+                trackEvent("listing_clicked", {
+                  source: verdict.bestUsed!.source,
+                  type: "used",
+                  placement: "verdict_card",
+                })
+              }
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs transition"
             >
               <span>Open on {verdict.bestUsed.sourceLabel}</span>

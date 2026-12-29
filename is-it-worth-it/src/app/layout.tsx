@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
@@ -41,6 +43,8 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-white text-[#0B1221] antialiased selection:bg-[#2563EB] selection:text-white flex flex-col">
         <AppShell>{children}</AppShell>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
