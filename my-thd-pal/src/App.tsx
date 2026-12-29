@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { LobbyPage } from '@/pages/LobbyPage';
 import { RoomPage } from '@/pages/RoomPage';
@@ -19,6 +20,12 @@ function FullScreenLoader() {
       </div>
     </div>
   );
+}
+
+function HomeRoute() {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <FullScreenLoader />;
+  return user ? <LobbyPage /> : <LandingPage />;
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -46,20 +53,14 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/welcome" element={<LandingPage />} />
         <Route
           path="/login"
           element={
             <RedirectIfAuthed>
               <LoginPage />
             </RedirectIfAuthed>
-          }
-        />
-        <Route
-          path="/"
-          element={
-            <RequireAuth>
-              <LobbyPage />
-            </RequireAuth>
           }
         />
         <Route
