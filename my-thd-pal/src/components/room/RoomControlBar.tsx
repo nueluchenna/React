@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocalParticipant } from '@livekit/components-react';
+import { Track, type LocalVideoTrack } from 'livekit-client';
+import {
+  BackgroundProcessor,
+  supportsBackgroundProcessors,
+  type BackgroundProcessorWrapper,
+} from '@livekit/track-processors';
 import {
   Camera,
   CameraOff,
+  Loader2,
   Lock,
   LogOut,
   MessageSquare,
@@ -40,12 +47,21 @@ export function RoomControlBar({
   onToggleChat,
   onLeave,
 }: RoomControlBarProps) {
-  const { localParticipant, isCameraEnabled, isMicrophoneEnabled, isScreenShareEnabled } =
-    useLocalParticipant();
+  const {
+    localParticipant,
+    cameraTrack: cameraPublication,
+    isCameraEnabled,
+    isMicrophoneEnabled,
+    isScreenShareEnabled,
+  } = useLocalParticipant();
 
   const [busyControl, setBusyControl] = useState<'camera' | 'mic' | 'screen' | null>(null);
+  const [blurLoading, setBlurLoading] = useState(false);
   const [showScreenConfirm, setShowScreenConfirm] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+
+  const blurProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
+  const blurSupported = supportsBackgroundProcessors();
 
   const isSilentRoom = roomMode === 'silent';
   const isPomodoroFocus = roomMode === 'pomodoro' && pomodoroPhase === 'focus';
@@ -57,6 +73,71 @@ export function RoomControlBar({
       void localParticipant.setMicrophoneEnabled(false);
     }
   }, [micLocked, isMicrophoneEnabled, localParticipant]);
+
+  // Apply real WebRTC Background Blur processor to the outgoing LocalVideoTrack
+  // so BOTH local preview and remote participants see a blurred background.
+  useEffect(() => {
+    const videoTrack =
+      (cameraPublication?.track as LocalVideoTrack | undefined) ??
+      (localParticipant.getTrackPublication(Track.Source.Camera)?.track as
+        | LocalVideoTrack
+        | undefined);
+
+    if (!videoTrack || !isCameraEnabled) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncBlurProcessor = async () => {
+      if (localBlurEnabled) {
+        if (!blurSupported) {
+          setMediaError('Background blur is not supported in this browser.');
+          return;
+        }
+        if (videoTrack.getProcessor() === blurProcessorRef.current && blurProcessorRef.current) {
+          return;
+        }
+        setBlurLoading(true);
+        setMediaError(null);
+        try {
+          const processor = BackgroundProcessor({
+            mode: 'background-blur',
+            blurRadius: 12,
+          });
+          await videoTrack.setProcessor(processor);
+          if (cancelled) {
+            await videoTrack.stopProcessor();
+            return;
+          }
+          blurProcessorRef.current = processor;
+        } catch (err) {
+          console.error('Background blur error:', err);
+          if (!cancelled) {
+            setMediaError('Could not enable background blur on this device.');
+          }
+        } finally {
+          if (!cancelled) setBlurLoading(false);
+        }
+      } else if (videoTrack.getProcessor()) {
+        setBlurLoading(true);
+        try {
+          await videoTrack.stopProcessor();
+          blurProcessorRef.current = null;
+        } catch (err) {
+          console.error('Stop background blur error:', err);
+        } finally {
+          if (!cancelled) setBlurLoading(false);
+        }
+      }
+    };
+
+    void syncBlurProcessor();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [localBlurEnabled, isCameraEnabled, cameraPublication, localParticipant, blurSupported]);
 
   const handleToggleCamera = async () => {
     if (busyControl) return;
@@ -188,20 +269,27 @@ export function RoomControlBar({
             )}
           </button>
 
-          {/* Local Soft Blur Toggle */}
-          {isCameraEnabled && (
+          {/* Real WebRTC Background Blur Toggle */}
+          {isCameraEnabled && blurSupported && (
             <button
               type="button"
+              disabled={blurLoading}
               onClick={onToggleBlur}
-              title="Toggle soft blur on self-view"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              title="Toggle live background blur (visible to everyone)"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-60 ${
                 localBlurEnabled
                   ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                   : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
               }`}
             >
-              <Sparkles className="w-4 h-4" />
-              <span className="hidden md:inline">Blur</span>
+              {blurLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span className="hidden md:inline">
+                {blurLoading ? 'Blurring...' : localBlurEnabled ? 'Blur On' : 'Blur'}
+              </span>
             </button>
           )}
 

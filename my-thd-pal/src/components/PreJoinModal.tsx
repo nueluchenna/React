@@ -10,6 +10,7 @@ import {
   Target,
   X,
 } from 'lucide-react';
+import { supportsBackgroundProcessors } from '@livekit/track-processors';
 import type { Room } from '@/types/database';
 import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -43,7 +44,7 @@ export function PreJoinModal({
   const streamRef = useRef<MediaStream | null>(null);
 
   const supportsCanvasBlur =
-    typeof window !== 'undefined' && typeof document.createElement('canvas').getContext === 'function';
+    typeof window !== 'undefined' && supportsBackgroundProcessors();
 
   // Enumerate available cameras
   const refreshVideoDevices = async () => {
@@ -222,7 +223,7 @@ export function PreJoinModal({
             {cameraEnabled && backgroundBlur && (
               <div className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2563EB] text-white text-[11px] font-semibold">
                 <Sparkles className="w-3 h-3" />
-                Soft Blur
+                Background Blur (Live)
               </div>
             )}
           </div>
@@ -263,7 +264,7 @@ export function PreJoinModal({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                {backgroundBlur ? 'Soft Blur: On' : 'Soft Blur: Off'}
+                {backgroundBlur ? 'Background Blur: On' : 'Background Blur: Off'}
               </button>
             )}
 

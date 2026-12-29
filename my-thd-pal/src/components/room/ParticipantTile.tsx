@@ -21,7 +21,6 @@ interface ParticipantTileProps {
   cameraTrackRef?: TrackReference;
   sessionInfo?: ActiveParticipantSession;
   isLocal: boolean;
-  localBlurEnabled?: boolean;
   isHiddenLocally?: boolean;
   compact?: boolean;
   onToggleHideLocally?: (userId: string) => void;
@@ -52,7 +51,6 @@ export function ParticipantTile({
   cameraTrackRef,
   sessionInfo,
   isLocal,
-  localBlurEnabled = false,
   isHiddenLocally = false,
   compact = false,
   onToggleHideLocally,
@@ -126,9 +124,7 @@ export function ParticipantTile({
       ) : hasActiveCamera && cameraTrackRef ? (
         <VideoTrack
           trackRef={cameraTrackRef}
-          className={`w-full h-full object-cover ${isLocal ? 'scale-x-[-1]' : ''} ${
-            isLocal && localBlurEnabled ? 'blur-[2.5px] brightness-95' : ''
-          }`}
+          className={`w-full h-full object-cover ${isLocal ? 'scale-x-[-1]' : ''}`}
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center bg-[#F4F6F9] gap-2.5 p-4">

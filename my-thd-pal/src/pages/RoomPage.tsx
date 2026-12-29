@@ -597,7 +597,6 @@ export function RoomPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col">
         <VideoGrid
           sessionsByUserId={sessionsByUserId}
-          localBlurEnabled={localBlurEnabled}
           hiddenUserIds={hiddenUserIds}
           onToggleHideUser={handleToggleHideUser}
           onReportUser={(userId, displayName) => setReportTarget({ userId, displayName })}

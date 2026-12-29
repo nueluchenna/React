@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.9",
+    "@livekit/track-processors": "^0.9.1",
     "@supabase/supabase-js": "^2.49.4",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",

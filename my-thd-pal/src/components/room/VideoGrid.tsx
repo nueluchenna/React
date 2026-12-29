@@ -12,7 +12,6 @@ import { ScreenShareTile } from '@/components/room/ScreenShareTile';
 
 interface VideoGridProps {
   sessionsByUserId: Record<string, ActiveParticipantSession>;
-  localBlurEnabled: boolean;
   hiddenUserIds: Set<string>;
   onToggleHideUser: (userId: string) => void;
   onReportUser: (userId: string, displayName: string) => void;
@@ -22,7 +21,6 @@ interface VideoGridProps {
 
 export function VideoGrid({
   sessionsByUserId,
-  localBlurEnabled,
   hiddenUserIds,
   onToggleHideUser,
   onReportUser,
@@ -132,7 +130,6 @@ export function VideoGrid({
                   cameraTrackRef={cameraByIdentity.get(participant.identity)}
                   sessionInfo={sessionsByUserId[participant.identity]}
                   isLocal={isLocal}
-                  localBlurEnabled={localBlurEnabled}
                   isHiddenLocally={!isLocal && hiddenUserIds.has(participant.identity)}
                   compact
                   onToggleHideLocally={onToggleHideUser}
@@ -185,7 +182,6 @@ export function VideoGrid({
             cameraTrackRef={cameraByIdentity.get(participant.identity)}
             sessionInfo={sessionsByUserId[participant.identity]}
             isLocal={isLocal}
-            localBlurEnabled={localBlurEnabled}
             isHiddenLocally={!isLocal && hiddenUserIds.has(participant.identity)}
             onToggleHideLocally={onToggleHideUser}
             onReportUser={onReportUser}
