@@ -61,18 +61,33 @@ export function RoomControlBar({
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   const blurProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
+  const prevPomodoroPhaseRef = useRef<PomodoroPhase | undefined>(pomodoroPhase);
   const blurSupported = supportsBackgroundProcessors();
 
   const isSilentRoom = roomMode === 'silent';
-  const isPomodoroFocus = roomMode === 'pomodoro' && pomodoroPhase === 'focus';
   const isPomodoroBreak = roomMode === 'pomodoro' && pomodoroPhase === 'break';
-  const micLocked = isSilentRoom || isPomodoroFocus;
+  // Only Silent Library hard-locks mics; Pomodoro mutes on join and auto-mutes
+  // when transitioning from break -> focus, but still allows manual unmute if needed.
+  const micLocked = isSilentRoom;
 
   useEffect(() => {
-    if (micLocked && isMicrophoneEnabled) {
+    const prevPhase = prevPomodoroPhaseRef.current;
+    prevPomodoroPhaseRef.current = pomodoroPhase;
+
+    if (isSilentRoom && isMicrophoneEnabled) {
+      void localParticipant.setMicrophoneEnabled(false);
+      return;
+    }
+
+    if (
+      roomMode === 'pomodoro' &&
+      prevPhase === 'break' &&
+      pomodoroPhase === 'focus' &&
+      isMicrophoneEnabled
+    ) {
       void localParticipant.setMicrophoneEnabled(false);
     }
-  }, [micLocked, isMicrophoneEnabled, localParticipant]);
+  }, [isSilentRoom, roomMode, pomodoroPhase, isMicrophoneEnabled, localParticipant]);
 
   // Apply real WebRTC Background Blur processor to the outgoing LocalVideoTrack
   // so BOTH local preview and remote participants see a blurred background.
@@ -179,7 +194,13 @@ export function RoomControlBar({
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
     } catch (err) {
       console.error('Mic toggle error:', err);
-      setMediaError('Could not toggle microphone. Check browser mic permissions.');
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setMediaError('Microphone permission denied. Allow mic access in your browser address bar.');
+      } else if (err instanceof DOMException && err.name === 'NotFoundError') {
+        setMediaError('No microphone detected on this device.');
+      } else {
+        setMediaError('Could not toggle microphone. Check browser mic permissions.');
+      }
     } finally {
       setBusyControl(null);
     }
@@ -296,23 +317,24 @@ export function RoomControlBar({
           {/* Mic Toggle */}
           {micLocked ? (
             <div
-              title={
-                isSilentRoom
-                  ? 'Microphones are disabled in Silent Library'
-                  : 'Microphones unlock during the 10-minute break'
-              }
+              title="Microphones are disabled in Silent Library"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] text-xs sm:text-sm font-semibold text-[#7C8BA1] cursor-not-allowed select-none"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {isSilentRoom ? 'Mic Locked' : 'Focus Mute'}
-              </span>
+              <span className="hidden sm:inline">Mic Locked</span>
             </div>
           ) : (
             <button
               type="button"
               disabled={busyControl !== null}
               onClick={() => void handleToggleMic()}
+              title={
+                isMicrophoneEnabled
+                  ? 'Mute microphone'
+                  : pomodoroPhase === 'focus'
+                    ? 'Focus block active — click to unmute if needed'
+                    : 'Unmute microphone'
+              }
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
                 isMicrophoneEnabled
                   ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
