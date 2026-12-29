@@ -24,6 +24,27 @@ export function LoginPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
+  // Surface Supabase redirect errors (e.g. expired link or university email pre-scanner)
+  useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const searchParams = new URLSearchParams(window.location.search);
+    const errCode = hashParams.get('error_code') || searchParams.get('error_code');
+    const errDesc =
+      hashParams.get('error_description') || searchParams.get('error_description');
+
+    if (errCode || errDesc) {
+      if (errCode === 'otp_expired') {
+        setError(
+          'That login link expired (THD email scanners sometimes pre-click links). Request a new one and type the 6-digit code instead.',
+        );
+      } else {
+        setError(errDesc ? errDesc.replace(/\+/g, ' ') : 'Login link could not be verified. Try the 6-digit code instead.');
+      }
+      // Clean error params from URL bar
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setInterval(() => {
