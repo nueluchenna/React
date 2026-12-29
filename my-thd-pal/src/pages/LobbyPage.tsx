@@ -53,9 +53,16 @@ export function LobbyPage() {
       return;
     }
 
+    const roomOrder: Record<string, number> = {
+      [FIXED_ROOM_SLUGS.SILENT_LIBRARY]: 0,
+      [FIXED_ROOM_SLUGS.POMODORO_25]: 1,
+      [FIXED_ROOM_SLUGS.POMODORO]: 2,
+    };
+
     const sortedRooms = [...(roomsRes.data ?? [])].sort((a, b) => {
-      if (a.slug === FIXED_ROOM_SLUGS.SILENT_LIBRARY) return -1;
-      if (b.slug === FIXED_ROOM_SLUGS.SILENT_LIBRARY) return 1;
+      const rankA = roomOrder[a.slug] ?? 99;
+      const rankB = roomOrder[b.slug] ?? 99;
+      if (rankA !== rankB) return rankA - rankB;
       return a.name.localeCompare(b.name);
     });
 
@@ -159,7 +166,7 @@ export function LobbyPage() {
               Pick a room, set 1 goal, and focus together.
             </h1>
             <p className="text-sm sm:text-base text-[#526077]">
-              Two focused rooms keep campus body-doubling lively and calm.
+              Focused rooms keep campus body-doubling lively and calm.
             </p>
           </div>
 
@@ -190,7 +197,11 @@ export function LobbyPage() {
             ))}
           </div>
         ) : (
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <section
+            className={`grid grid-cols-1 gap-5 ${
+              rooms.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'
+            }`}
+          >
             {rooms.map((room) => {
               const stats = statsByRoomId.get(room.id) ?? {
                 participantCount: 0,
@@ -266,7 +277,9 @@ export function LobbyPage() {
                             ) : (
                               <>
                                 <Coffee className="w-4 h-4 text-[#0D9488]" />
-                                <span className="text-[#0F766E]">10-min Break</span>
+                                <span className="text-[#0F766E]">
+                                  {room.break_minutes}-min Break
+                                </span>
                               </>
                             )}
                           </div>

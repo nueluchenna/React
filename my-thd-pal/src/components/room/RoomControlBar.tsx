@@ -27,6 +27,8 @@ import { ScreenShareConfirmModal } from '@/components/room/ScreenShareConfirmMod
 
 interface RoomControlBarProps {
   roomMode: RoomMode;
+  focusMinutes?: number;
+  breakMinutes?: number;
   pomodoroPhase?: PomodoroPhase;
   videoDeviceId?: string;
   localBlurEnabled: boolean;
@@ -42,6 +44,8 @@ interface RoomControlBarProps {
 
 export function RoomControlBar({
   roomMode,
+  focusMinutes = 50,
+  breakMinutes = 10,
   pomodoroPhase,
   videoDeviceId,
   localBlurEnabled,
@@ -206,7 +210,9 @@ export function RoomControlBar({
       return;
     }
     if (isPomodoroFocus) {
-      showNotice('Mics stay muted during the 50-min focus block — they unlock automatically on the 10-min break.');
+      showNotice(
+        `Mics stay muted during the ${focusMinutes}-min focus block — they unlock automatically on the ${breakMinutes}-min break.`,
+      );
       return;
     }
     setMediaError(null);
@@ -439,7 +445,9 @@ export function RoomControlBar({
               type="button"
               onClick={() => {
                 if (!isPomodoroBreak) {
-                  showNotice('Break chat unlocks automatically during the 10-min break.');
+                  showNotice(
+                    `Break chat unlocks automatically during the ${breakMinutes}-min break.`,
+                  );
                   return;
                 }
                 onToggleChat();

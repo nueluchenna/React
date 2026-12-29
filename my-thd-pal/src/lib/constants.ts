@@ -22,6 +22,7 @@ export const DEGREE_PROGRAMS = [
 
 export const FIXED_ROOM_SLUGS = {
   SILENT_LIBRARY: 'silent-library',
+  POMODORO_25: 'pomodoro-25-5',
   POMODORO: 'pomodoro-50-10',
 } as const;
 

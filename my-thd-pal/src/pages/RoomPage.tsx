@@ -98,6 +98,8 @@ function RoomControlBarWithPiP({
   return (
     <RoomControlBar
       roomMode={room.mode}
+      focusMinutes={room.focus_minutes}
+      breakMinutes={room.break_minutes}
       pomodoroPhase={pomodoroPhase}
       videoDeviceId={videoDeviceId}
       localBlurEnabled={localBlurEnabled}
@@ -133,6 +135,7 @@ export function RoomPage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
 
   const [hiddenUserIds, setHiddenUserIds] = useState<Set<string>>(() => new Set());
   const [reportTarget, setReportTarget] = useState<{
@@ -223,14 +226,15 @@ export function RoomPage() {
 
   const pomodoroState = useMemo(() => {
     if (!room || room.mode !== 'pomodoro') return null;
-    const anchorIso = activeCycleAnchorIso ?? new Date(nowMs).toISOString();
+    const syncedNowMs = nowMs + serverClockOffsetMs;
+    const anchorIso = activeCycleAnchorIso ?? new Date(syncedNowMs).toISOString();
     return calculatePomodoroState(
       anchorIso,
       room.focus_minutes,
       room.break_minutes,
-      nowMs,
+      syncedNowMs,
     );
-  }, [room, activeCycleAnchorIso, nowMs]);
+  }, [room, activeCycleAnchorIso, nowMs, serverClockOffsetMs]);
 
   useEffect(() => {
     if (!pomodoroState) return;
@@ -289,6 +293,7 @@ export function RoomPage() {
         .eq('user_id', user.id)
         .is('left_at', null);
 
+      const clientBeforeInsertMs = Date.now();
       const { data: sessionRow, error: sessionErr } = await supabase
         .from('room_sessions')
         .insert({
@@ -298,13 +303,20 @@ export function RoomPage() {
           course_tag: activeConfig.courseTag || null,
           goal_completed: false,
         })
-        .select('id')
+        .select('id, joined_at')
         .single();
+      const clientAfterInsertMs = Date.now();
 
       if (sessionErr) {
         console.error('Failed to record room_session:', sessionErr.message);
       } else if (sessionRow) {
         activeSessionIdRef.current = sessionRow.id;
+        // Align local clock with Supabase server UTC time to eliminate device clock skew
+        const serverJoinedMs = new Date(sessionRow.joined_at).getTime();
+        if (Number.isFinite(serverJoinedMs)) {
+          const clientMidMs = (clientBeforeInsertMs + clientAfterInsertMs) / 2;
+          setServerClockOffsetMs(serverJoinedMs - clientMidMs);
+        }
         void refreshSessions();
       }
 
@@ -651,8 +663,8 @@ export function RoomPage() {
             <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#0F766E]">
               <Coffee className="w-4 h-4 text-[#0D9488] shrink-0" />
               <span>
-                <strong>10-minute break</strong> — stretch, grab water, or unmute &amp; chat
-                before the next focus block.
+                <strong>{room.break_minutes}-minute break</strong> — stretch, grab water, or
+                unmute &amp; chat before the next focus block.
               </span>
             </div>
 

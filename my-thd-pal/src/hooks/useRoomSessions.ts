@@ -80,7 +80,13 @@ export function useRoomSessions(roomId: string | null) {
       )
       .subscribe();
 
+    // Periodic safety refresh every 30s so everyone stays synced even after brief Wi-Fi drops
+    const syncInterval = window.setInterval(() => {
+      void refreshSessions();
+    }, 30_000);
+
     return () => {
+      window.clearInterval(syncInterval);
       void supabase.removeChannel(channel);
     };
   }, [roomId, refreshSessions]);
