@@ -16,7 +16,8 @@ type Step = 'email' | 'otp';
 
 export function LoginPage() {
   const [step, setStep] = useState<Step>('email');
-  const [email, setEmail] = useState('');
+  const [emailPrefix, setEmailPrefix] = useState('');
+  const [submittedEmail, setSubmittedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,12 +32,30 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
+  const handlePrefixChange = (raw: string) => {
+    const cleaned = raw.trim().toLowerCase();
+    // If the student pastes their full @stud.th-deg.de email, strip the domain cleanly
+    if (cleaned.endsWith(THD_EMAIL_DOMAIN)) {
+      setEmailPrefix(cleaned.slice(0, -THD_EMAIL_DOMAIN.length));
+    } else {
+      setEmailPrefix(raw);
+    }
+    if (error) setError(null);
+  };
+
+  const resolveFullEmail = () => {
+    const trimmed = emailPrefix.trim().toLowerCase();
+    if (!trimmed) return '';
+    if (trimmed.includes('@')) return trimmed;
+    return `${trimmed}${THD_EMAIL_DOMAIN}`;
+  };
+
   const handleSendOtp = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfo(null);
 
-    const normalized = email.trim().toLowerCase();
+    const normalized = resolveFullEmail();
     if (!isThdEmail(normalized)) {
       setError(`Please use your official TH Deggendorf email ending in ${THD_EMAIL_DOMAIN}.`);
       return;
@@ -64,7 +83,7 @@ export function LoginPage() {
       return;
     }
 
-    setEmail(normalized);
+    setSubmittedEmail(normalized);
     setStep('otp');
     setResendCooldown(45);
     setInfo(
@@ -84,7 +103,7 @@ export function LoginPage() {
 
     setLoading(true);
     const { error: verifyError } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
+      email: submittedEmail,
       token: cleanedToken,
       type: 'email',
     });
@@ -100,7 +119,7 @@ export function LoginPage() {
     setError(null);
     setLoading(true);
     const { error: resendError } = await supabase.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
+      email: submittedEmail,
       options: {
         shouldCreateUser: true,
         emailRedirectTo: window.location.origin,
@@ -113,7 +132,7 @@ export function LoginPage() {
       return;
     }
     setResendCooldown(45);
-    setInfo(`A fresh code was sent to ${email}.`);
+    setInfo(`A fresh code was sent to ${submittedEmail}.`);
   };
 
   return (
@@ -160,25 +179,30 @@ export function LoginPage() {
                   >
                     THD Student Email
                   </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#7C8BA1] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="flex items-center bg-white border border-[#E2E8F0] focus-within:border-[#2563EB] rounded-2xl pl-3.5 pr-2 py-1.5 transition">
+                    <Mail className="w-4 h-4 text-[#7C8BA1] shrink-0 mr-2.5" />
                     <input
                       id="thd-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="vorname.nachname@stud.th-deg.de"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={emailPrefix}
+                      onChange={(e) => handlePrefixChange(e.target.value)}
+                      placeholder="vorname.nachname"
                       required
-                      className="w-full bg-white border border-[#E2E8F0] focus:border-[#2563EB] rounded-2xl pl-11 pr-4 py-3 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none transition"
+                      className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none"
                     />
+                    <span className="ml-2 px-2.5 py-1 rounded-xl bg-[#F4F6F9] text-xs font-semibold text-[#526077] shrink-0 select-none">
+                      {THD_EMAIL_DOMAIN}
+                    </span>
                   </div>
                   <p className="text-xs text-[#526077]">
-                    Only <span className="text-[#0B1221] font-semibold">@stud.th-deg.de</span>{' '}
-                    addresses can sign in. No password required.
+                    Just type your name —{' '}
+                    <span className="text-[#0B1221] font-semibold">{THD_EMAIL_DOMAIN}</span>{' '}
+                    is added automatically. No password required.
                   </p>
                 </div>
 
