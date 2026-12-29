@@ -24,6 +24,7 @@ import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
 import { useRoomSessions } from '@/hooks/useRoomSessions';
+import { useStudyPiP } from '@/hooks/useStudyPiP';
 import { PreJoinModal } from '@/components/PreJoinModal';
 import { VideoGrid } from '@/components/room/VideoGrid';
 import { RoomControlBar } from '@/components/room/RoomControlBar';
@@ -49,6 +50,66 @@ function LiveParticipantCountPill() {
       <Users className="w-3.5 h-3.5 text-[#0D9488]" />
       {participants.length} live
     </span>
+  );
+}
+
+interface RoomControlBarWithPiPProps {
+  room: Room;
+  timerText: string | null;
+  pomodoroPhase?: PomodoroPhase;
+  videoDeviceId?: string;
+  localBlurEnabled: boolean;
+  chatOpen: boolean;
+  unreadChatCount: number;
+  currentGoal: string;
+  goalCompleted: boolean;
+  gridContainerRef: React.RefObject<HTMLElement | null>;
+  onToggleBlur: () => void;
+  onToggleChat: () => void;
+  onLeave: () => void;
+}
+
+function RoomControlBarWithPiP({
+  room,
+  timerText,
+  pomodoroPhase,
+  videoDeviceId,
+  localBlurEnabled,
+  chatOpen,
+  unreadChatCount,
+  currentGoal,
+  goalCompleted,
+  gridContainerRef,
+  onToggleBlur,
+  onToggleChat,
+  onLeave,
+}: RoomControlBarWithPiPProps) {
+  const participants = useParticipants();
+  const { isPiPSupported, isPiPActive, togglePiP } = useStudyPiP({
+    roomName: room.name,
+    timerText,
+    isBreakPhase: pomodoroPhase === 'break',
+    participantCount: participants.length,
+    currentGoal,
+    goalCompleted,
+    gridContainerRef,
+  });
+
+  return (
+    <RoomControlBar
+      roomMode={room.mode}
+      pomodoroPhase={pomodoroPhase}
+      videoDeviceId={videoDeviceId}
+      localBlurEnabled={localBlurEnabled}
+      chatOpen={chatOpen}
+      unreadChatCount={unreadChatCount}
+      isPiPSupported={isPiPSupported}
+      isPiPActive={isPiPActive}
+      onToggleBlur={onToggleBlur}
+      onToggleChat={onToggleChat}
+      onTogglePiP={() => void togglePiP()}
+      onLeave={onLeave}
+    />
   );
 }
 
@@ -82,6 +143,7 @@ export function RoomPage() {
 
   const activeSessionIdRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<PomodoroPhase | null>(null);
+  const gridContainerRef = useRef<HTMLElement | null>(null);
 
   const { sessionsByUserId, refreshSessions } = useRoomSessions(room?.id ?? null);
 
@@ -607,7 +669,10 @@ export function RoomPage() {
       )}
 
       {/* Main Responsive Video Grid / Spotlight Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col">
+      <main
+        ref={gridContainerRef}
+        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col"
+      >
         <VideoGrid
           sessionsByUserId={sessionsByUserId}
           hiddenUserIds={hiddenUserIds}
@@ -630,13 +695,17 @@ export function RoomPage() {
         />
       )}
 
-      <RoomControlBar
-        roomMode={room.mode}
+      <RoomControlBarWithPiP
+        room={room}
+        timerText={pomodoroState?.formattedTime ?? null}
         pomodoroPhase={pomodoroState?.phase}
         videoDeviceId={activeConfig.videoDeviceId}
         localBlurEnabled={localBlurEnabled}
         chatOpen={chatOpen}
         unreadChatCount={unreadChatCount}
+        currentGoal={localSession?.current_goal ?? activeConfig.goal}
+        goalCompleted={localSession?.goal_completed ?? false}
+        gridContainerRef={gridContainerRef}
         onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
         onToggleChat={handleToggleChat}
         onLeave={() => void handleLeaveRoom()}

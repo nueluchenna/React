@@ -17,6 +17,7 @@ import {
   MicOff,
   MonitorOff,
   MonitorUp,
+  PictureInPicture2,
   Sparkles,
 } from 'lucide-react';
 import type { RoomMode } from '@/types/database';
@@ -31,8 +32,11 @@ interface RoomControlBarProps {
   localBlurEnabled: boolean;
   chatOpen: boolean;
   unreadChatCount: number;
+  isPiPSupported?: boolean;
+  isPiPActive?: boolean;
   onToggleBlur: () => void;
   onToggleChat: () => void;
+  onTogglePiP?: () => void;
   onLeave: () => void;
 }
 
@@ -43,8 +47,11 @@ export function RoomControlBar({
   localBlurEnabled,
   chatOpen,
   unreadChatCount,
+  isPiPSupported = false,
+  isPiPActive = false,
   onToggleBlur,
   onToggleChat,
+  onTogglePiP,
   onLeave,
 }: RoomControlBarProps) {
   const {
@@ -404,6 +411,27 @@ export function RoomControlBar({
               </>
             )}
           </button>
+
+          {/* Picture-in-Picture Mini Window Toggle */}
+          {isPiPSupported && onTogglePiP && (
+            <button
+              type="button"
+              onClick={onTogglePiP}
+              title={
+                isPiPActive
+                  ? 'Close Picture-in-Picture mini window'
+                  : 'Pop out into a floating Picture-in-Picture window'
+              }
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                isPiPActive
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+              }`}
+            >
+              <PictureInPicture2 className="w-4 h-4" />
+              <span className="hidden md:inline">{isPiPActive ? 'In PiP' : 'Pop Out'}</span>
+            </button>
+          )}
 
           {/* Break Chat Toggle */}
           {roomMode === 'pomodoro' && (
