@@ -59,35 +59,41 @@ export function RoomControlBar({
   const [blurLoading, setBlurLoading] = useState(false);
   const [showScreenConfirm, setShowScreenConfirm] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const blurProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
-  const prevPomodoroPhaseRef = useRef<PomodoroPhase | undefined>(pomodoroPhase);
+  const noticeTimerRef = useRef<number | null>(null);
   const blurSupported = supportsBackgroundProcessors();
 
   const isSilentRoom = roomMode === 'silent';
+  const isPomodoroFocus = roomMode === 'pomodoro' && pomodoroPhase === 'focus';
   const isPomodoroBreak = roomMode === 'pomodoro' && pomodoroPhase === 'break';
-  // Only Silent Library hard-locks mics; Pomodoro mutes on join and auto-mutes
-  // when transitioning from break -> focus, but still allows manual unmute if needed.
-  const micLocked = isSilentRoom;
+  const micLocked = isSilentRoom || isPomodoroFocus;
+
+  const showNotice = (message: string) => {
+    setMediaError(null);
+    setNotice(message);
+    if (noticeTimerRef.current) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice(null);
+    }, 4000);
+  };
 
   useEffect(() => {
-    const prevPhase = prevPomodoroPhaseRef.current;
-    prevPomodoroPhaseRef.current = pomodoroPhase;
+    return () => {
+      if (noticeTimerRef.current) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
-    if (isSilentRoom && isMicrophoneEnabled) {
-      void localParticipant.setMicrophoneEnabled(false);
-      return;
-    }
-
-    if (
-      roomMode === 'pomodoro' &&
-      prevPhase === 'break' &&
-      pomodoroPhase === 'focus' &&
-      isMicrophoneEnabled
-    ) {
+  useEffect(() => {
+    if (micLocked && isMicrophoneEnabled) {
       void localParticipant.setMicrophoneEnabled(false);
     }
-  }, [isSilentRoom, roomMode, pomodoroPhase, isMicrophoneEnabled, localParticipant]);
+  }, [micLocked, isMicrophoneEnabled, localParticipant]);
 
   // Apply real WebRTC Background Blur processor to the outgoing LocalVideoTrack
   // so BOTH local preview and remote participants see a blurred background.
@@ -187,8 +193,17 @@ export function RoomControlBar({
   };
 
   const handleToggleMic = async () => {
-    if (micLocked || busyControl) return;
+    if (busyControl) return;
+    if (isSilentRoom) {
+      showNotice('Microphones stay muted in Silent Library for quiet study.');
+      return;
+    }
+    if (isPomodoroFocus) {
+      showNotice('Mics stay muted during the 50-min focus block — they unlock automatically on the 10-min break.');
+      return;
+    }
     setMediaError(null);
+    setNotice(null);
     setBusyControl('mic');
     try {
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
@@ -259,6 +274,15 @@ export function RoomControlBar({
   return (
     <>
       <div className="sticky bottom-4 z-30 flex flex-col items-center gap-2 pointer-events-none px-4">
+        {notice && (
+          <div
+            role="status"
+            className="pointer-events-auto rounded-full bg-[#0B1221] text-white px-4 py-2 text-xs font-medium shadow-xl max-w-md text-center"
+          >
+            {notice}
+          </div>
+        )}
+
         {mediaError && (
           <div className="pointer-events-auto rounded-full bg-[#FEE2E2] px-4 py-1.5 text-xs font-semibold text-[#BE123C] shadow-md">
             {mediaError}
@@ -314,27 +338,29 @@ export function RoomControlBar({
             </button>
           )}
 
-          {/* Mic Toggle */}
+          {/* Mic Toggle (clickable even when locked so students get a clear notification) */}
           {micLocked ? (
-            <div
-              title="Microphones are disabled in Silent Library"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] text-xs sm:text-sm font-semibold text-[#7C8BA1] cursor-not-allowed select-none"
+            <button
+              type="button"
+              onClick={() => void handleToggleMic()}
+              title={
+                isSilentRoom
+                  ? 'Microphones are disabled in Silent Library'
+                  : 'Microphones unlock during the 10-minute break'
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-xs sm:text-sm font-semibold text-[#526077] transition cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mic Locked</span>
-            </div>
+              <Lock className="w-3.5 h-3.5 text-[#7C8BA1]" />
+              <span className="hidden sm:inline">
+                {isSilentRoom ? 'Mic Locked' : 'Focus Mute'}
+              </span>
+            </button>
           ) : (
             <button
               type="button"
               disabled={busyControl !== null}
               onClick={() => void handleToggleMic()}
-              title={
-                isMicrophoneEnabled
-                  ? 'Mute microphone'
-                  : pomodoroPhase === 'focus'
-                    ? 'Focus block active — click to unmute if needed'
-                    : 'Unmute microphone'
-              }
+              title={isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone (Break)'}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
                 isMicrophoneEnabled
                   ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
@@ -383,19 +409,24 @@ export function RoomControlBar({
           {roomMode === 'pomodoro' && (
             <button
               type="button"
-              disabled={!isPomodoroBreak}
-              onClick={onToggleChat}
+              onClick={() => {
+                if (!isPomodoroBreak) {
+                  showNotice('Break chat unlocks automatically during the 10-min break.');
+                  return;
+                }
+                onToggleChat();
+              }}
               title={
                 isPomodoroBreak
                   ? 'Open break text chat'
                   : 'Break chat unlocks during the 10-minute break'
               }
-              className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition ${
+              className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 !isPomodoroBreak
-                  ? 'bg-[#F4F6F9] text-[#7C8BA1] cursor-not-allowed'
+                  ? 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077]'
                   : chatOpen
-                    ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white cursor-pointer'
-                    : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] cursor-pointer'
+                    ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
+                    : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
               }`}
             >
               <MessageSquare className="w-4 h-4" />
