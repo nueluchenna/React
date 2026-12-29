@@ -7,18 +7,92 @@ export function isThdEmail(email: string): boolean {
   return localPart.length > 0 && !/\s/.test(normalized) && !localPart.includes('@');
 }
 
-export const DEGREE_PROGRAMS = [
-  { code: 'AI', label: 'Angewandte Informatik (AI)' },
-  { code: 'EAI', label: 'Elektrotechnik & Automation (EAI)' },
-  { code: 'BWL', label: 'Betriebswirtschaft (BWL)' },
-  { code: 'MB', label: 'Maschinenbau (MB)' },
-  { code: 'WI', label: 'Wirtschaftsinformatik (WI)' },
-  { code: 'CYB', label: 'Cyber Security (CYB)' },
-  { code: 'KI', label: 'Künstliche Intelligenz (KI)' },
-  { code: 'ET', label: 'Elektrotechnik (ET)' },
-  { code: 'MT', label: 'Mechatronik (MT)' },
-  { code: 'OTHER', label: 'Other THD Program' },
-] as const;
+export interface DegreeProgramOption {
+  code: string;
+  label: string;
+  group:
+    | 'Bachelor — Computer Science & AI'
+    | 'Bachelor — Engineering & Technology'
+    | 'Bachelor — Business & Management'
+    | 'Bachelor — Health & Social Sciences'
+    | 'Master Programmes (DIT)';
+}
+
+export const DEGREE_PROGRAMS: readonly DegreeProgramOption[] = [
+  // Bachelor — Computer Science & AI
+  { code: 'AI', label: 'Artificial Intelligence (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+  { code: 'AIN', label: 'Applied Computer Science / Angewandte Informatik (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+  { code: 'CYB', label: 'Cyber Security (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+  { code: 'WI', label: 'Business Informatics / Wirtschaftsinformatik (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+  { code: 'DCM', label: 'Data Center Management (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+  { code: 'HIS', label: 'Health Informatics — ECRI Pfarrkirchen (B.Sc.)', group: 'Bachelor — Computer Science & AI' },
+
+  // Bachelor — Engineering & Technology
+  { code: 'EAI', label: 'Electronics Engineering for AI / Elektronik für KI (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'ET', label: 'Electrical Engineering & IT / Elektro- & Informationstechnik (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'EMR', label: 'Electromobility, Autonomous Driving & Mobile Robotics (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'MB', label: 'Mechanical Engineering / Maschinenbau (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'MT', label: 'Mechatronics / Mechatronik (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'MT-CH', label: 'Mechatronics & Digital Production — Cham (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'BI', label: 'Civil Engineering / Bauingenieurwesen (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'ENS', label: 'Sustainable Systems Engineering (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'MTP', label: 'Media Technology / Medientechnik (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'TM', label: 'Technology Management / Technisches Management (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'IE', label: 'Industrial Engineering — ECRI Pfarrkirchen (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'ESE', label: 'Energy Systems Engineering — ECRI Pfarrkirchen (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'BPP', label: 'Building Products & Processes — ECRI Pfarrkirchen (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+  { code: 'UT', label: 'Environmental Engineering / Umwelttechnik (B.Eng.)', group: 'Bachelor — Engineering & Technology' },
+
+  // Bachelor — Business & Management
+  { code: 'BWL', label: 'Business Administration / Betriebswirtschaft (B.A.)', group: 'Bachelor — Business & Management' },
+  { code: 'IM', label: 'International Management (B.A.)', group: 'Bachelor — Business & Management' },
+  { code: 'AWP', label: 'Applied Business Psychology / Wirtschaftspsychologie (B.Sc.)', group: 'Bachelor — Business & Management' },
+  { code: 'TMG', label: 'Tourism Management / Tourismusmanagement (B.A.)', group: 'Bachelor — Business & Management' },
+  { code: 'BASM', label: 'Business Admin & Service Management — ECRI (B.A.)', group: 'Bachelor — Business & Management' },
+  { code: 'ITM', label: 'International Tourism / Health & Medical Tourism — ECRI (B.A.)', group: 'Bachelor — Business & Management' },
+
+  // Bachelor — Health & Social Sciences
+  { code: 'PF', label: 'Nursing / Pflege (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'PT', label: 'Physiotherapy / Physiotherapie (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'ETP', label: 'Occupational Therapy / Ergotherapie (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'ASW', label: 'Applied Sports Sciences / Sportwissenschaften (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'DBM', label: 'Digital Biomedicine / Digitale Biomedizin (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'ANV', label: 'Out-of-Hospital Acute & Emergency Care (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'MGSR', label: 'Healthcare, Social & Rescue Management (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'MRW', label: 'Rescue Services Management / Rettungswesen (B.Sc.)', group: 'Bachelor — Health & Social Sciences' },
+  { code: 'MIT', label: 'Inclusion & Participation Management (B.A.)', group: 'Bachelor — Health & Social Sciences' },
+
+  // Master Programmes (DIT)
+  { code: 'M-AIDS', label: 'AI & Data Science (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ACS', label: 'Applied Computer Science (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-WI', label: 'Business Informatics (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-LSI', label: 'Life Science Informatics (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-HPC', label: 'High Performance / Quantum Computing (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ASE', label: 'Automotive Software Engineering (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-AMS', label: 'Autonomous Mechatronic Systems (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-EEIT', label: 'Electrical Engineering & IT (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-EMOB', label: 'Electromobility (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-MB', label: 'Mechanical Engineering (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-MCPS', label: 'Mechatronic & Cyber-Physical Systems (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ROB', label: 'Robotics — Cham (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-AISS', label: 'AI for Smart Sensors & Actuators — Cham (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-AIPM', label: 'Applied AI for Digital Production — Cham (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ARE', label: 'Applied Research in Engineering Sciences (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-CEE', label: 'Civil & Environmental Engineering (M.Sc./M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-HSB', label: 'Healthy & Sustainable Buildings (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-MTP', label: 'Media Technology (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-DB', label: 'Digital Business (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-DBP', label: 'Digital Business Psychology (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-EGD', label: 'Entrepreneurial Game Development (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-HRM', label: 'Human Resource Management (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ITD', label: 'International Tourism Development (M.A.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-SIM', label: 'Strategic & International Management (M.Eng.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-DH', label: 'Digital Health (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-GPH', label: 'Global Public Health (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-MH', label: 'Mental Health (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'M-ASW', label: 'Applied Sports Science (M.Sc.)', group: 'Master Programmes (DIT)' },
+  { code: 'OTHER', label: 'Other DIT / THD Programme', group: 'Master Programmes (DIT)' },
+];
 
 export const FIXED_ROOM_SLUGS = {
   SILENT_LIBRARY: 'silent-library',

@@ -126,10 +126,14 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
               onChange={(e) => setDegreeProgram(e.target.value)}
               className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-sm text-[#0B1221] focus:outline-none transition"
             >
-              {DEGREE_PROGRAMS.map((program) => (
-                <option key={program.code} value={program.code}>
-                  {program.label}
-                </option>
+              {Array.from(new Set(DEGREE_PROGRAMS.map((p) => p.group))).map((group) => (
+                <optgroup key={group} label={group}>
+                  {DEGREE_PROGRAMS.filter((p) => p.group === group).map((program) => (
+                    <option key={program.code} value={program.code}>
+                      {program.label} ({program.code})
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
