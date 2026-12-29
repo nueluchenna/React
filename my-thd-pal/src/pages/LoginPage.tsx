@@ -170,6 +170,11 @@ export function LoginPage() {
 
           {/* Borderless Cool-Alabaster Auth Card */}
           <div className="bg-[#F4F6F9] rounded-3xl p-6 sm:p-7 space-y-5">
+            <div className="rounded-2xl bg-[#F0FDFA] px-4 py-3 text-xs font-medium text-[#0F766E] leading-relaxed">
+              <strong className="font-semibold">One-time student check:</strong> No password
+              needed — verify your THD email once and this device stays signed in automatically.
+            </div>
+
             {step === 'email' ? (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div className="space-y-2">
@@ -202,7 +207,7 @@ export function LoginPage() {
                   <p className="text-xs text-[#526077]">
                     Just type your name —{' '}
                     <span className="text-[#0B1221] font-semibold">{THD_EMAIL_DOMAIN}</span>{' '}
-                    is added automatically. No password required.
+                    is added automatically. You only verify once.
                   </p>
                 </div>
 
@@ -217,7 +222,7 @@ export function LoginPage() {
                   disabled={loading}
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
                 >
-                  {loading ? 'Sending code...' : 'Send Login Code'}
+                  {loading ? 'Sending verification...' : 'Verify Once & Enter'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>

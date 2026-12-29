@@ -51,18 +51,18 @@ const FEATURES = [
 const STEPS = [
   {
     n: '1',
-    title: 'Verify @stud.th-deg.de',
-    text: 'Passwordless login with a quick code or link sent to your THD inbox.',
+    title: 'One-time @stud.th-deg.de check',
+    text: 'Verify once with a quick link or code — no password, and your browser keeps you signed in automatically.',
   },
   {
     n: '2',
     title: 'Pick a room & 1 goal',
-    text: 'Choose Silent Library or Pomodoro 50/10 and set one task for the block.',
+    text: 'Choose Silent Library, Pomodoro 25/5, or 50/10 and set one task for the block.',
   },
   {
     n: '3',
     title: 'Lock in together',
-    text: 'Cameras optional, mics quiet during focus, and a 10-minute breather on breaks.',
+    text: 'Cameras optional, mics quiet during focus, and a breather with optional chat on breaks.',
   },
 ];
 
@@ -127,7 +127,12 @@ export function LandingPage() {
             </a>
           </div>
 
-          <p className="text-xs text-[#7C8BA1]">{PRIVACY_NOTICE}</p>
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-[#0F766E]">
+              One-time @stud.th-deg.de check · No password · Stay signed in automatically
+            </p>
+            <p className="text-xs text-[#7C8BA1]">{PRIVACY_NOTICE}</p>
+          </div>
 
           {/* Clean Visual Preview Card */}
           <div className="pt-6 max-w-3xl mx-auto">
@@ -255,8 +260,8 @@ export function LandingPage() {
               Ready for your next 50-minute block?
             </h2>
             <p className="text-sm sm:text-base text-slate-300 max-w-md mx-auto">
-              Sign in with your <code className="text-white">@stud.th-deg.de</code> email —
-              takes less than a minute and works on desktop or phone.
+              One-time <code className="text-white">@stud.th-deg.de</code> verification — no
+              password, and you stay signed in automatically on desktop or phone.
             </p>
             <div className="pt-1">
               <Link
