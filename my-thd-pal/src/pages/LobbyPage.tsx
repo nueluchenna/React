@@ -24,6 +24,7 @@ import { PreJoinModal } from '@/components/PreJoinModal';
 interface RoomLiveStats {
   participantCount: number;
   courseTags: string[];
+  earliestJoinedAt: string | null;
 }
 
 export function LobbyPage() {
@@ -114,9 +115,17 @@ export function LobbyPage() {
         }
       }
 
+      let earliestJoinedAt: string | null = null;
+      for (const s of sessions) {
+        if (!earliestJoinedAt || s.joined_at < earliestJoinedAt) {
+          earliestJoinedAt = s.joined_at;
+        }
+      }
+
       map.set(room.id, {
         participantCount: uniqueUsers.size,
         courseTags: Array.from(tagSet.values()),
+        earliestJoinedAt,
       });
     }
 
@@ -186,16 +195,19 @@ export function LobbyPage() {
               const stats = statsByRoomId.get(room.id) ?? {
                 participantCount: 0,
                 courseTags: [],
+                earliestJoinedAt: null,
               };
               const isPomodoro = room.mode === 'pomodoro';
-              const pomoState = isPomodoro
-                ? calculatePomodoroState(
-                    room.cycle_anchor_at,
-                    room.focus_minutes,
-                    room.break_minutes,
-                    nowMs,
-                  )
-                : null;
+              const hasActiveParticipants = stats.participantCount > 0;
+              const pomoState =
+                isPomodoro && hasActiveParticipants
+                  ? calculatePomodoroState(
+                      stats.earliestJoinedAt ?? room.cycle_anchor_at,
+                      room.focus_minutes,
+                      room.break_minutes,
+                      nowMs,
+                    )
+                  : null;
 
               return (
                 <article
@@ -242,25 +254,37 @@ export function LobbyPage() {
                     </div>
 
                     {/* Crisp White Inner Row: Pomodoro Preview OR Silent Rule */}
-                    {isPomodoro && pomoState ? (
-                      <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs font-semibold">
-                          {pomoState.phase === 'focus' ? (
-                            <>
-                              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
-                              <span className="text-[#0B1221]">Focus Block</span>
-                            </>
-                          ) : (
-                            <>
-                              <Coffee className="w-4 h-4 text-[#0D9488]" />
-                              <span className="text-[#0F766E]">10-min Break</span>
-                            </>
-                          )}
+                    {isPomodoro ? (
+                      pomoState ? (
+                        <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 text-xs font-semibold">
+                            {pomoState.phase === 'focus' ? (
+                              <>
+                                <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+                                <span className="text-[#0B1221]">Focus Block</span>
+                              </>
+                            ) : (
+                              <>
+                                <Coffee className="w-4 h-4 text-[#0D9488]" />
+                                <span className="text-[#0F766E]">10-min Break</span>
+                              </>
+                            )}
+                          </div>
+                          <span className="font-display font-bold text-sm text-[#0B1221] tabular-nums">
+                            {pomoState.formattedTime} left
+                          </span>
                         </div>
-                        <span className="font-display font-bold text-sm text-[#0B1221] tabular-nums">
-                          {pomoState.formattedTime} left
-                        </span>
-                      </div>
+                      ) : (
+                        <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#526077]">
+                            <Clock className="w-4 h-4 text-[#7C8BA1] shrink-0" />
+                            <span>Starts when first student joins</span>
+                          </div>
+                          <span className="font-display font-bold text-sm text-[#526077] tabular-nums">
+                            {String(room.focus_minutes).padStart(2, '0')}:00
+                          </span>
+                        </div>
+                      )
                     ) : (
                       <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-2 text-xs font-medium text-[#526077]">
                         <MicOff className="w-4 h-4 text-[#7C8BA1] shrink-0" />

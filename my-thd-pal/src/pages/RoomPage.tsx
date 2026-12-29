@@ -147,15 +147,28 @@ export function RoomPage() {
     return () => window.clearInterval(interval);
   }, [room?.mode]);
 
+  const activeCycleAnchorIso = useMemo(() => {
+    const activeList = Object.values(sessionsByUserId);
+    if (activeList.length === 0) return null;
+    let earliest = activeList[0].session.joined_at;
+    for (const item of activeList) {
+      if (item.session.joined_at < earliest) {
+        earliest = item.session.joined_at;
+      }
+    }
+    return earliest;
+  }, [sessionsByUserId]);
+
   const pomodoroState = useMemo(() => {
     if (!room || room.mode !== 'pomodoro') return null;
+    const anchorIso = activeCycleAnchorIso ?? new Date(nowMs).toISOString();
     return calculatePomodoroState(
-      room.cycle_anchor_at,
+      anchorIso,
       room.focus_minutes,
       room.break_minutes,
       nowMs,
     );
-  }, [room, nowMs]);
+  }, [room, activeCycleAnchorIso, nowMs]);
 
   useEffect(() => {
     if (!pomodoroState) return;
