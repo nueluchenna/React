@@ -70,4 +70,34 @@ export const PROJECTS: ProjectItem[] = [
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'flatshare · print',
   },
+  {
+    id: 'thd-studyroom',
+    name: 'THD StudyRoom',
+    oneLiner:
+      'Calm virtual body-doubling study rooms exclusively for THD students—drop into a live room to focus together.',
+    status: 'In Progress',
+    liveUrl: '', // Swap in your deployed THD StudyRoom URL when ready
+    instagramUrl: TGB_CONFIG.instagramUrl,
+    tag: 'campus · focus',
+  },
+  {
+    id: 'worth-it',
+    name: 'Worth It',
+    oneLiner:
+      'Snap a photo, scan a barcode, or type a product in-store to compare new retail and secondhand prices across Idealo, eBay, Vinted, and Kleinanzeigen.',
+    status: 'In Progress',
+    liveUrl: '', // Swap in your deployed Worth It URL when ready
+    instagramUrl: TGB_CONFIG.instagramUrl,
+    tag: 'shopping · price',
+  },
+  {
+    id: 'workspace-snap',
+    name: 'Workspace Snap',
+    oneLiner:
+      'Chrome extension to save and restore multi-monitor window layouts, open tabs, pinned states, and tab groups locally.',
+    status: 'Prototype',
+    liveUrl: '', // Swap in your Chrome Web Store / release URL when ready
+    instagramUrl: TGB_CONFIG.instagramUrl,
+    tag: 'chrome · ext',
+  },
 ];
