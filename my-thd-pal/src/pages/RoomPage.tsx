@@ -7,11 +7,13 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  Check,
   Clock,
   Coffee,
   Loader2,
   MessageSquare,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Users,
   VolumeX,
@@ -144,6 +146,7 @@ export function RoomPage() {
     displayName: string;
   } | null>(null);
   const [editingGoal, setEditingGoal] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   const activeSessionIdRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<PomodoroPhase | null>(null);
@@ -440,6 +443,31 @@ export function RoomPage() {
     setUnreadChatCount((prev) => prev + 1);
   }, []);
 
+  const handleInviteBuddy = useCallback(async () => {
+    if (!room) return;
+    const tag = localSession?.course_tag?.trim() || activeConfig?.courseTag?.trim();
+    const roomUrl = `${window.location.origin}/room/${room.slug}`;
+    const inviteText = tag
+      ? `I'm studying ${tag} in THD StudyRoom right now (${room.name}) — join the block: ${roomUrl}`
+      : `I'm studying in THD StudyRoom right now (${room.name}) — join the block: ${roomUrl}`;
+
+    try {
+      if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        await navigator.share({
+          title: `Join ${room.name} — THD StudyRoom`,
+          text: inviteText,
+          url: roomUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteText);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2500);
+    } catch {
+      // Fallback if clipboard API is unavailable or share cancelled
+    }
+  }, [room, localSession?.course_tag, activeConfig?.courseTag]);
+
   const roomOptions: RoomOptions = useMemo(
     () => ({
       adaptiveStream: true,
@@ -668,6 +696,29 @@ export function RoomPage() {
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => void handleInviteBuddy()}
+              title="Copy an invite message for a study buddy"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                inviteCopied
+                  ? 'bg-[#F0FDFA] text-[#0F766E]'
+                  : 'bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8]'
+              }`}
+            >
+              {inviteCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#0D9488]" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Invite</span>
+                </>
+              )}
+            </button>
 
             <LiveParticipantCountPill />
           </div>
