@@ -10,8 +10,16 @@ import {
   Target,
   X,
 } from 'lucide-react';
-import { supportsBackgroundProcessors } from '@livekit/track-processors';
+import {
+  supportsBackgroundProcessors,
+  type BackgroundProcessorWrapper,
+} from '@livekit/track-processors';
+import { createLocalVideoTrack, type LocalVideoTrack } from 'livekit-client';
 import type { Room } from '@/types/database';
+import {
+  createStudioBlurProcessor,
+  STUDIO_BLUR_RADIUS,
+} from '@/lib/backgroundBlur';
 import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { PreJoinConfig } from '@/store/useRoomStore';
@@ -33,6 +41,7 @@ export function PreJoinModal({
 
   const [cameraEnabled, setCameraEnabled] = useState(profile?.default_camera_on ?? false);
   const [backgroundBlur, setBackgroundBlur] = useState(false);
+  const [blurLoading, setBlurLoading] = useState(false);
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -41,7 +50,8 @@ export function PreJoinModal({
   const [formError, setFormError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const trackRef = useRef<LocalVideoTrack | null>(null);
+  const processorRef = useRef<BackgroundProcessorWrapper | null>(null);
 
   const supportsCanvasBlur =
     typeof window !== 'undefined' && supportsBackgroundProcessors();
@@ -65,10 +75,16 @@ export function PreJoinModal({
   useEffect(() => {
     let cancelled = false;
 
-    const stopStream = () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+    const stopTrack = () => {
+      const track = trackRef.current;
+      trackRef.current = null;
+      processorRef.current = null;
+      if (track) {
+        void track.stopProcessor().catch(() => {});
+        if (videoRef.current) {
+          track.detach(videoRef.current);
+        }
+        track.stop();
       }
       if (videoRef.current) {
         videoRef.current.srcObject = null;
@@ -76,41 +92,37 @@ export function PreJoinModal({
     };
 
     if (!cameraEnabled) {
-      stopStream();
+      stopTrack();
       setCameraError(null);
-      return stopStream;
+      return stopTrack;
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError('Camera preview is not supported in this browser.');
       setCameraEnabled(false);
-      return stopStream;
+      return stopTrack;
     }
 
     setCameraError(null);
 
-    navigator.mediaDevices
-      .getUserMedia({
-        video: {
-          ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
-          width: { ideal: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width },
-          height: { ideal: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height },
-          frameRate: { ideal: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate },
-        },
-        audio: false,
-      })
-      .then((stream) => {
+    createLocalVideoTrack({
+      ...(selectedDeviceId ? { deviceId: selectedDeviceId } : {}),
+      resolution: {
+        width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
+        height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
+        frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+      },
+    })
+      .then((track) => {
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
+          track.stop();
           return;
         }
-        streamRef.current = stream;
+        trackRef.current = track;
         if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => {});
+          track.attach(videoRef.current);
         }
-        // Populate camera labels now that permission is granted
-        const activeTrackDeviceId = stream.getVideoTracks()[0]?.getSettings().deviceId;
+        const activeTrackDeviceId = track.mediaStreamTrack.getSettings().deviceId;
         if (activeTrackDeviceId && !selectedDeviceId) {
           setSelectedDeviceId(activeTrackDeviceId);
         }
@@ -128,9 +140,58 @@ export function PreJoinModal({
 
     return () => {
       cancelled = true;
-      stopStream();
+      stopTrack();
     };
   }, [cameraEnabled, selectedDeviceId]);
+
+  // Apply real studio background blur directly to the pre-join preview track
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !cameraEnabled || !supportsCanvasBlur) return;
+
+    let cancelled = false;
+
+    const syncPreviewBlur = async () => {
+      if (backgroundBlur) {
+        setBlurLoading(true);
+        try {
+          if (processorRef.current && track.getProcessor() === processorRef.current) {
+            await processorRef.current.switchTo({
+              mode: 'background-blur',
+              blurRadius: STUDIO_BLUR_RADIUS,
+            });
+          } else {
+            const processor = createStudioBlurProcessor();
+            await track.setProcessor(processor);
+            if (cancelled) {
+              await track.stopProcessor().catch(() => {});
+              return;
+            }
+            processorRef.current = processor;
+          }
+        } catch (err) {
+          console.error('Pre-join blur error:', err);
+        } finally {
+          if (!cancelled) setBlurLoading(false);
+        }
+      } else if (processorRef.current && track.getProcessor() === processorRef.current) {
+        setBlurLoading(true);
+        try {
+          await processorRef.current.switchTo({ mode: 'disabled' });
+        } catch {
+          await track.stopProcessor().catch(() => {});
+          processorRef.current = null;
+        } finally {
+          if (!cancelled) setBlurLoading(false);
+        }
+      }
+    };
+
+    void syncPreviewBlur();
+    return () => {
+      cancelled = true;
+    };
+  }, [backgroundBlur, cameraEnabled, supportsCanvasBlur, selectedDeviceId]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -142,9 +203,11 @@ export function PreJoinModal({
       return;
     }
 
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+    if (trackRef.current) {
+      void trackRef.current.stopProcessor().catch(() => {});
+      trackRef.current.stop();
+      trackRef.current = null;
+      processorRef.current = null;
     }
 
     onConfirmJoin({
@@ -198,9 +261,7 @@ export function PreJoinModal({
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover scale-x-[-1] transition duration-200 ${
-                  backgroundBlur ? 'blur-[2.5px] brightness-95' : ''
-                }`}
+                className="w-full h-full object-cover scale-x-[-1]"
               />
             ) : (
               <div className="flex flex-col items-center gap-2 text-[#526077] px-4 text-center">
@@ -209,7 +270,7 @@ export function PreJoinModal({
                 </div>
                 <p className="text-sm font-semibold text-[#0B1221]">Camera is off</p>
                 <p className="text-xs text-[#526077]">
-                  Turn it on for visual body-doubling (smooth 480p / 24fps).
+                  Turn it on for visual co-studying (smooth 480p / 24fps).
                 </p>
               </div>
             )}
@@ -255,7 +316,7 @@ export function PreJoinModal({
             {supportsCanvasBlur && (
               <button
                 type="button"
-                disabled={!cameraEnabled}
+                disabled={!cameraEnabled || blurLoading}
                 onClick={() => setBackgroundBlur((prev) => !prev)}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   backgroundBlur && cameraEnabled
@@ -264,7 +325,11 @@ export function PreJoinModal({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                {backgroundBlur ? 'Background Blur: On' : 'Background Blur: Off'}
+                {blurLoading
+                  ? 'Updating Blur...'
+                  : backgroundBlur
+                    ? 'Background Blur: On'
+                    : 'Background Blur: Off'}
               </button>
             )}
 

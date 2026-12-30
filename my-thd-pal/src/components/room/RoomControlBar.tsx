@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocalParticipant } from '@livekit/components-react';
 import { Track, type LocalVideoTrack } from 'livekit-client';
 import {
-  BackgroundProcessor,
   supportsBackgroundProcessors,
   type BackgroundProcessorWrapper,
 } from '@livekit/track-processors';
+import {
+  createStudioBlurProcessor,
+  STUDIO_BLUR_RADIUS,
+} from '@/lib/backgroundBlur';
 import {
   Camera,
   CameraOff,
@@ -128,15 +131,23 @@ export function RoomControlBar({
           return;
         }
         if (videoTrack.getProcessor() === blurProcessorRef.current && blurProcessorRef.current) {
+          if (blurProcessorRef.current.mode !== 'background-blur') {
+            setBlurLoading(true);
+            try {
+              await blurProcessorRef.current.switchTo({
+                mode: 'background-blur',
+                blurRadius: STUDIO_BLUR_RADIUS,
+              });
+            } finally {
+              if (!cancelled) setBlurLoading(false);
+            }
+          }
           return;
         }
         setBlurLoading(true);
         setMediaError(null);
         try {
-          const processor = BackgroundProcessor({
-            mode: 'background-blur',
-            blurRadius: 12,
-          });
+          const processor = createStudioBlurProcessor();
           await videoTrack.setProcessor(processor);
           if (cancelled) {
             await videoTrack.stopProcessor();
@@ -148,6 +159,17 @@ export function RoomControlBar({
           if (!cancelled) {
             setMediaError('Could not enable background blur on this device.');
           }
+        } finally {
+          if (!cancelled) setBlurLoading(false);
+        }
+      } else if (blurProcessorRef.current && videoTrack.getProcessor() === blurProcessorRef.current) {
+        setBlurLoading(true);
+        try {
+          await blurProcessorRef.current.switchTo({ mode: 'disabled' });
+        } catch (err) {
+          console.error('Disable background blur error:', err);
+          await videoTrack.stopProcessor().catch(() => {});
+          blurProcessorRef.current = null;
         } finally {
           if (!cancelled) setBlurLoading(false);
         }
