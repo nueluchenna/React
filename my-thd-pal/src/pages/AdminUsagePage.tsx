@@ -313,7 +313,7 @@ export function AdminUsagePage() {
             usedLabel={`${metrics.estimatedEgressGb.toFixed(2)} GB`}
             limitLabel="20,000 GB (20 TB)"
             percent={egressPct}
-            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers on wss://tgbuilds.de (Nuremberg CX22)."
+            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers on wss://livekit.tgbuilds.de (Nuremberg CX22)."
             icon={Gauge}
           />
 

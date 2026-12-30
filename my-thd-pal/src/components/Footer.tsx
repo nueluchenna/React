@@ -29,7 +29,7 @@ export function Footer() {
           </p>
 
           <a
-            href="https://tg-builds.vercel.app/"
+            href="https://tgbuilds.de/"
             target="_blank"
             rel="noopener noreferrer"
             className="group inline-flex items-center gap-2 rounded-full bg-[#F4F6F9] px-4 py-1.5 text-xs font-medium text-[#526077] transition hover:bg-[#EBF0F5] hover:text-[#0B1221] shrink-0"

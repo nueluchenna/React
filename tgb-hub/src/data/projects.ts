@@ -22,7 +22,7 @@ export const TGB_CONFIG = {
   instagramHandle: '@tg.builds_',
   instagramUrl: 'https://instagram.com/tg.builds_',
   /** Update this once tgb-hub is deployed so <BuiltByTGB /> links right back here */
-  hubUrl: 'https://tg-builds.vercel.app/',
+  hubUrl: 'https://tgbuilds.de/',
 } as const;
 
 /**
@@ -36,7 +36,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Live German and Bavarian lecture captions with instant English translation, shared lecture rooms, and tap-to-save study flashcards.',
     status: 'Live Beta',
-    liveUrl: 'https://offline-vocab-pwa.vercel.app/',
+    liveUrl: 'https://klar.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'study · audio',
   },
@@ -46,7 +46,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Local-first receipt scanner and expense tracker that queues receipts offline, tracks monthly budgets, and keeps your data on your device.',
     status: 'Live Beta',
-    liveUrl: 'https://local-budget-app-silk.vercel.app/',
+    liveUrl: 'https://manni.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'finance · local',
   },
@@ -56,7 +56,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Real-time empty classroom finder for THD campus—shows which rooms are free right now, how long they stay open, and seating capacity.',
     status: 'Live Beta',
-    liveUrl: 'https://my-uni-room-finder.vercel.app/',
+    liveUrl: 'https://myunirooms.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'campus · live',
   },
@@ -66,7 +66,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Shared-flat house rules checklist and printable room poster maker (DE/EN) with shareable invite codes for roommates.',
     status: 'In Progress',
-    liveUrl: '', // Swap in your deployed WG-Kompass URL when ready
+    liveUrl: 'https://wg.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'flatshare · print',
   },
@@ -75,8 +75,8 @@ export const PROJECTS: ProjectItem[] = [
     name: 'THD StudyRoom',
     oneLiner:
       'Calm virtual body-doubling study rooms exclusively for THD students—drop into a live room to focus together.',
-    status: 'In Progress',
-    liveUrl: '', // Swap in your deployed THD StudyRoom URL when ready
+    status: 'Live Beta',
+    liveUrl: 'https://study.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'campus · focus',
   },
@@ -86,7 +86,7 @@ export const PROJECTS: ProjectItem[] = [
     oneLiner:
       'Snap a photo, scan a barcode, or type a product in-store to compare new retail and secondhand prices across Idealo, eBay, Vinted, and Kleinanzeigen.',
     status: 'In Progress',
-    liveUrl: '', // Swap in your deployed Worth It URL when ready
+    liveUrl: 'https://worthit.tgbuilds.de/',
     instagramUrl: TGB_CONFIG.instagramUrl,
     tag: 'shopping · price',
   },

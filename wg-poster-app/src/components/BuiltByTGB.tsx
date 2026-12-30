@@ -4,7 +4,7 @@ export interface BuiltByTGBProps {
 }
 
 export function BuiltByTGB({
-  hubUrl = 'https://tg-builds.vercel.app/',
+  hubUrl = 'https://tgbuilds.de/',
   className = '',
 }: BuiltByTGBProps) {
   return (

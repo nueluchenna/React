@@ -10,7 +10,7 @@ export interface BuiltByTGBProps {
  * Zero external dependencies — copy this file directly into any React + Tailwind app.
  */
 export function BuiltByTGB({
-  hubUrl = 'https://tg-builds.vercel.app/',
+  hubUrl = 'https://tgbuilds.de/',
   className = '',
 }: BuiltByTGBProps) {
   return (

@@ -63,12 +63,12 @@ export function LegalPage({ variant }: LegalPageProps) {
                 <br />
                 Web:{' '}
                 <a
-                  href="https://tg-builds.vercel.app/"
+                  href="https://tgbuilds.de/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[#2563EB] hover:underline font-medium"
                 >
-                  https://tg-builds.vercel.app/
+                  https://tgbuilds.de/
                 </a>
               </p>
 
