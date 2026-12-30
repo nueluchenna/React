@@ -133,12 +133,13 @@ export function isAdminEmail(email: string | undefined | null): boolean {
 }
 
 /**
- * Free-tier usage limits for the KPI dashboard.
+ * Current infrastructure limits for the KPI dashboard
+ * (Self-hosted LiveKit on Hetzner CX22 Nuremberg + Supabase/Brevo Free tiers).
  */
 export const FREE_TIER_LIMITS = {
-  livekitMonthlyParticipantMinutes: 5_000,
-  livekitMonthlyEgressGb: 50,
-  livekitConcurrentParticipants: 100,
+  livekitMonthlyParticipantMinutes: 100_000, // Unlimited on self-hosted Hetzner VPS (display gauge)
+  livekitMonthlyEgressGb: 20_000, // 20 TB/month included on Hetzner CX22
+  livekitConcurrentParticipants: 100, // Comfortable CX22 2-vCPU 360p headroom
   supabaseMonthlyActiveUsers: 50_000,
   supabaseRealtimeConnections: 200,
   brevoDailyEmails: 300,

@@ -300,20 +300,20 @@ export function AdminUsagePage() {
         {/* Primary KPI Grid */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <KpiBarCard
-            label="LiveKit Monthly Minutes"
+            label="Monthly Study Minutes (VPS)"
             usedLabel={`${metrics.totalParticipantMinutes.toLocaleString()} min`}
-            limitLabel={`${FREE_TIER_LIMITS.livekitMonthlyParticipantMinutes.toLocaleString()} min`}
+            limitLabel="Unlimited (Hetzner)"
             percent={minutesPct}
-            subtext={`${metrics.participantHours.toFixed(1)} student-hours logged across ${metrics.monthSessionsCount} sessions this month. #1 bottleneck on LiveKit Free.`}
+            subtext={`${metrics.participantHours.toFixed(1)} student-hours logged across ${metrics.monthSessionsCount} sessions this month. No minute cap on self-hosted LiveKit!`}
             icon={Clock}
           />
 
           <KpiBarCard
-            label="Est. LiveKit Video Egress"
+            label="Est. Hetzner Video Egress"
             usedLabel={`${metrics.estimatedEgressGb.toFixed(2)} GB`}
-            limitLabel={`${FREE_TIER_LIMITS.livekitMonthlyEgressGb} GB`}
+            limitLabel="20,000 GB (20 TB)"
             percent={egressPct}
-            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers. Check LiveKit Cloud Billing for exact byte usage."
+            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers on wss://tgbuilds.de (Nuremberg CX22)."
             icon={Gauge}
           />
 
@@ -322,7 +322,7 @@ export function AdminUsagePage() {
             usedLabel={`${metrics.activeNowCount}`}
             limitLabel={`${FREE_TIER_LIMITS.livekitConcurrentParticipants} live`}
             percent={concurrentPct}
-            subtext={`LiveKit allows 100 concurrent participants; Supabase Realtime allows ${FREE_TIER_LIMITS.supabaseRealtimeConnections} concurrent connections.`}
+            subtext={`CX22 (2 vCPU / 4 GB) handles ~60–100 concurrent 360p video users; Supabase Realtime allows ${FREE_TIER_LIMITS.supabaseRealtimeConnections} connections.`}
             icon={Wifi}
           />
 
@@ -385,7 +385,7 @@ export function AdminUsagePage() {
           </h2>
           <div className="flex flex-wrap gap-2">
             {[
-              { label: 'LiveKit Cloud Usage', href: 'https://cloud.livekit.io/' },
+              { label: 'Hetzner Cloud VPS', href: 'https://console.hetzner.cloud/' },
               {
                 label: 'Supabase Usage & Reports',
                 href: 'https://supabase.com/dashboard/project/yokerxnyiqzetdflpvbp',
