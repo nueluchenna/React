@@ -124,6 +124,7 @@ export function ParticipantTile({
       ) : hasActiveCamera && cameraTrackRef ? (
         <VideoTrack
           trackRef={cameraTrackRef}
+          data-pip-role={isLocal ? 'local' : 'remote'}
           className={`w-full h-full object-cover ${isLocal ? 'scale-x-[-1]' : ''}`}
         />
       ) : (

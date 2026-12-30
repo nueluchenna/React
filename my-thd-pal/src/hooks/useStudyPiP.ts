@@ -10,10 +10,51 @@ interface UseStudyPiPOptions {
   gridContainerRef: React.RefObject<HTMLElement | null>;
 }
 
+function drawCoverVideo(
+  ctx: CanvasRenderingContext2D,
+  vid: HTMLVideoElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  mirror: boolean,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.clip();
+
+  const vAspect = vid.videoWidth / vid.videoHeight;
+  const cAspect = w / h;
+  let sx = 0;
+  let sy = 0;
+  let sw = vid.videoWidth;
+  let sh = vid.videoHeight;
+
+  if (vAspect > cAspect) {
+    sw = vid.videoHeight * cAspect;
+    sx = (vid.videoWidth - sw) / 2;
+  } else {
+    sh = vid.videoWidth / cAspect;
+    sy = (vid.videoHeight - sh) / 2;
+  }
+
+  if (mirror) {
+    ctx.translate(x + w, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, w, h);
+  } else {
+    ctx.drawImage(vid, sx, sy, sw, sh, x, y, w, h);
+  }
+  ctx.restore();
+}
+
 /**
- * Provides a floating always-on-top Picture-in-Picture window showing the
- * synced Pomodoro timer, live study-buddy camera tiles, and current micro-goal
- * while the student works in other apps (VS Code, PDFs, Overleaf, etc.).
+ * Google Meet–style floating always-on-top Picture-in-Picture window:
+ * - Centered full-bleed stage (remote study buddy when with others, or your own camera when solo)
+ * - Sleek rounded self-view overlay in the bottom-right corner when studying with others
+ * - Floating translucent glass timer pill (top) and micro-goal pill (bottom-left)
  */
 export function useStudyPiP({
   roomName,
@@ -76,120 +117,164 @@ export function useStudyPiP({
     const { width, height } = canvas;
     const state = latestStateRef.current;
 
-    // Background canvas (clean deep navy for high contrast in small PiP window)
+    // Clean deep obsidian base
     ctx.fillStyle = '#0B1221';
     ctx.fillRect(0, 0, width, height);
 
-    // Top bar (46px)
-    const headerH = 46;
-    const footerH = 42;
-    ctx.fillStyle = '#131C31';
-    ctx.fillRect(0, 0, width, headerH);
-
-    // Room name + live dot
-    ctx.fillStyle = '#0D9488';
-    ctx.beginPath();
-    ctx.arc(20, headerH / 2, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#F4F6F9';
-    ctx.font = '700 15px "Plus Jakarta Sans", Inter, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(state.roomName, 34, headerH / 2);
-
-    // Timer & live count on right
-    const rightText = state.timerText
-      ? `${state.isBreakPhase ? 'Break' : 'Focus'} ${state.timerText}  ·  ${state.participantCount} live`
-      : `${state.participantCount} live`;
-    ctx.fillStyle = state.isBreakPhase ? '#5EEAD4' : '#93C5FD';
-    ctx.font = '700 14px Inter, sans-serif';
-    const textWidth = ctx.measureText(rightText).width;
-    ctx.fillText(rightText, width - textWidth - 16, headerH / 2);
-
-    // Collect active video elements from the study room grid (up to 4 tiles)
     const container = gridContainerRef.current;
-    const liveVideos = container
+    const allLiveVideos = container
       ? Array.from(container.querySelectorAll('video')).filter(
           (v) => v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0,
         )
       : [];
 
-    const pad = 10;
-    const areaX = pad;
-    const areaY = headerH + pad;
-    const areaW = width - pad * 2;
-    const areaH = height - headerH - footerH - pad * 2;
+    const localVideo = allLiveVideos.find((v) => v.dataset.pipRole === 'local') ?? null;
+    const remoteVideos = allLiveVideos.filter((v) => v !== localVideo);
 
-    if (liveVideos.length === 0) {
-      // Calm focus card when everyone has cameras off
+    // --- 1. Main Full-Bleed Centered Stage (Google Meet layout) ---
+    if (remoteVideos.length === 0 && !localVideo) {
+      // Calm centered timer card when all cameras are off
       ctx.fillStyle = '#131C31';
       ctx.beginPath();
-      ctx.roundRect(areaX, areaY, areaW, areaH, 16);
+      ctx.roundRect(14, 14, width - 28, height - 28, 22);
       ctx.fill();
 
       ctx.fillStyle = '#F4F6F9';
-      ctx.font = '800 44px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.font = '800 54px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.textBaseline = 'middle';
       const bigText = state.timerText || 'Quiet Focus';
       const bigW = ctx.measureText(bigText).width;
-      ctx.fillText(bigText, width / 2 - bigW / 2, areaY + areaH / 2 - 8);
+      ctx.fillText(bigText, width / 2 - bigW / 2, height / 2 - 12);
 
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '500 14px Inter, sans-serif';
+      ctx.font = '600 15px Inter, sans-serif';
       const subText = `${state.participantCount} ${
         state.participantCount === 1 ? 'student' : 'students'
-      } studying together`;
+      } in ${state.roomName}`;
       const subW = ctx.measureText(subText).width;
-      ctx.fillText(subText, width / 2 - subW / 2, areaY + areaH / 2 + 28);
-    } else {
-      const tiles = liveVideos.slice(0, 4);
-      const cols = tiles.length === 1 ? 1 : 2;
-      const rows = tiles.length <= 2 ? 1 : 2;
-      const gap = 8;
-      const cellW = (areaW - gap * (cols - 1)) / cols;
-      const cellH = (areaH - gap * (rows - 1)) / rows;
+      ctx.fillText(subText, width / 2 - subW / 2, height / 2 + 32);
+    } else if (remoteVideos.length === 0 && localVideo) {
+      // Solo with camera on: your own video centered full-bleed
+      drawCoverVideo(ctx, localVideo, 0, 0, width, height, 0, true);
+    } else if (remoteVideos.length === 1) {
+      // 1 remote buddy: buddy centered full-bleed + your self-view floating in bottom-right corner
+      drawCoverVideo(ctx, remoteVideos[0], 0, 0, width, height, 0, false);
 
-      tiles.forEach((vid, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = areaX + col * (cellW + gap);
-        const y = areaY + row * (cellH + gap);
+      if (localVideo) {
+        const pipW = 164;
+        const pipH = 96;
+        const pipX = width - pipW - 14;
+        const pipY = height - pipH - 14;
+
+        // Subtle drop shadow behind floating self-view
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        ctx.fillStyle = '#0B1221';
+        ctx.beginPath();
+        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.fill();
+        ctx.restore();
+
+        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 14, true);
+
+        // Crisp subtle border around floating self-view
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.stroke();
+      }
+    } else {
+      // 2+ remote buddies: neat 2-up centered split + floating self-view overlay in bottom-right
+      const visibleRemotes = remoteVideos.slice(0, 2);
+      const gap = 6;
+      const tileW = (width - gap) / 2;
+      visibleRemotes.forEach((vid, idx) => {
+        drawCoverVideo(ctx, vid, idx * (tileW + gap), 0, tileW, height, 0, false);
+      });
+
+      if (localVideo) {
+        const pipW = 148;
+        const pipH = 86;
+        const pipX = width - pipW - 14;
+        const pipY = height - pipH - 14;
 
         ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        ctx.fillStyle = '#0B1221';
         ctx.beginPath();
-        ctx.roundRect(x, y, cellW, cellH, 12);
-        ctx.clip();
-
-        // Cover-crop video cleanly into cell
-        const vAspect = vid.videoWidth / vid.videoHeight;
-        const cAspect = cellW / cellH;
-        let sx = 0;
-        let sy = 0;
-        let sw = vid.videoWidth;
-        let sh = vid.videoHeight;
-
-        if (vAspect > cAspect) {
-          sw = vid.videoHeight * cAspect;
-          sx = (vid.videoWidth - sw) / 2;
-        } else {
-          sh = vid.videoWidth / cAspect;
-          sy = (vid.videoHeight - sh) / 2;
-        }
-
-        ctx.drawImage(vid, sx, sy, sw, sh, x, y, cellW, cellH);
+        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.fill();
         ctx.restore();
-      });
+
+        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 14, true);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.stroke();
+      }
     }
 
-    // Bottom Goal Bar
-    const footerY = height - footerH;
-    ctx.fillStyle = state.goalCompleted ? '#0D9488' : '#131C31';
-    ctx.fillRect(0, footerY, width, footerH);
+    // --- 2. Top Floating Glass Timer & Live Pill (Overlay) ---
+    const pillH = 34;
+    const pillY = 14;
+    const topLabel = state.timerText
+      ? `${state.isBreakPhase ? 'Break' : 'Focus'} ${state.timerText}  ·  ${state.participantCount} live`
+      : `${state.roomName}  ·  ${state.participantCount} live`;
+
+    ctx.font = '700 13px Inter, sans-serif';
+    ctx.textBaseline = 'middle';
+    const topTextW = ctx.measureText(topLabel).width;
+    const topPillW = topTextW + 38;
+    const topPillX = 14;
+
+    ctx.fillStyle = 'rgba(11, 18, 33, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(topPillX, pillY, topPillW, pillH, 999);
+    ctx.fill();
+
+    // Live dot
+    ctx.fillStyle = state.isBreakPhase ? '#0D9488' : '#2563EB';
+    ctx.beginPath();
+    ctx.arc(topPillX + 16, pillY + pillH / 2, 4.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 13px Inter, sans-serif';
-    const prefix = state.goalCompleted ? '✓ ' : '◎ ';
-    const goalText = `${prefix}${state.currentGoal || 'Focusing...'}`;
-    ctx.fillText(goalText.slice(0, 68), 16, footerY + footerH / 2);
+    ctx.fillText(topLabel, topPillX + 27, pillY + pillH / 2);
+
+    // --- 3. Bottom-Left Floating Micro-Goal Pill (Overlay) ---
+    if (state.currentGoal) {
+      const hasCornerSelfView = remoteVideos.length >= 1 && Boolean(localVideo);
+      const maxGoalPillW = hasCornerSelfView ? width - 200 : width - 28;
+      const prefix = state.goalCompleted ? '✓ ' : '◎ ';
+      let goalStr = `${prefix}${state.currentGoal}`;
+
+      ctx.font = '600 12px Inter, sans-serif';
+      while (ctx.measureText(goalStr).width > maxGoalPillW - 26 && goalStr.length > 8) {
+        goalStr = `${goalStr.slice(0, -2)}…`;
+      }
+
+      const goalPillW = Math.min(maxGoalPillW, ctx.measureText(goalStr).width + 26);
+      const goalPillH = 32;
+      const goalPillX = 14;
+      const goalPillY = height - goalPillH - 14;
+
+      ctx.fillStyle = state.goalCompleted
+        ? 'rgba(13, 148, 136, 0.92)'
+        : 'rgba(11, 18, 33, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(goalPillX, goalPillY, goalPillW, goalPillH, 999);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(goalStr, goalPillX + 13, goalPillY + goalPillH / 2);
+    }
   }, [gridContainerRef]);
 
   const togglePiP = useCallback(async () => {
@@ -221,11 +306,11 @@ export function useStudyPiP({
       }
 
       drawFrame();
-      const stream = canvasRef.current.captureStream(10);
+      const stream = canvasRef.current.captureStream(15);
       videoRef.current.srcObject = stream;
       await videoRef.current.play();
 
-      intervalRef.current = window.setInterval(drawFrame, 100);
+      intervalRef.current = window.setInterval(drawFrame, 66);
       await videoRef.current.requestPictureInPicture();
       setIsPiPActive(true);
     } catch (err) {
@@ -236,7 +321,10 @@ export function useStudyPiP({
 
   useEffect(() => {
     return () => {
-      if (document.pictureInPictureElement && document.pictureInPictureElement === videoRef.current) {
+      if (
+        document.pictureInPictureElement &&
+        document.pictureInPictureElement === videoRef.current
+      ) {
         void document.exitPictureInPicture();
       }
       stopLoop();

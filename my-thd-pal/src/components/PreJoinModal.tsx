@@ -209,7 +209,7 @@ export function PreJoinModal({
                 </div>
                 <p className="text-sm font-semibold text-[#0B1221]">Camera is off</p>
                 <p className="text-xs text-[#526077]">
-                  Turn it on for visual body-doubling (capped at 360p / 15fps).
+                  Turn it on for visual body-doubling (smooth 480p / 24fps).
                 </p>
               </div>
             )}
