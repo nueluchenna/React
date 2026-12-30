@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -11,21 +11,16 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Room, RoomSession } from '@/types/database';
+import type { Room } from '@/types/database';
 import { calculatePomodoroState } from '@/lib/pomodoro';
 import { FIXED_ROOM_SLUGS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
+import { useLobbyPresence } from '@/hooks/useRoomPresence';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { PreJoinModal } from '@/components/PreJoinModal';
-
-interface RoomLiveStats {
-  participantCount: number;
-  courseTags: string[];
-  earliestJoinedAt: string | null;
-}
 
 export function LobbyPage() {
   const navigate = useNavigate();
@@ -33,19 +28,20 @@ export function LobbyPage() {
   const { setPreJoinConfig } = useRoomStore();
 
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [activeSessions, setActiveSessions] = useState<RoomSession[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const fetchLobbyData = useCallback(async () => {
+  const { statsByRoomId, totalOnline } = useLobbyPresence();
+
+  const fetchRooms = useCallback(async () => {
     setLoadError(null);
-    const [roomsRes, sessionsRes] = await Promise.all([
-      supabase.from('rooms').select('*').order('slug', { ascending: false }),
-      supabase.from('room_sessions').select('*').is('left_at', null),
-    ]);
+    const roomsRes = await supabase
+      .from('rooms')
+      .select('*')
+      .order('slug', { ascending: false });
 
     if (roomsRes.error) {
       setLoadError(roomsRes.error.message);
@@ -67,33 +63,19 @@ export function LobbyPage() {
     });
 
     setRooms(sortedRooms);
-    setActiveSessions(sessionsRes.data ?? []);
     setLoadingRooms(false);
   }, []);
 
   useEffect(() => {
-    void fetchLobbyData();
+    void fetchRooms();
 
     const channel = supabase
-      .channel('lobby-live-presence')
+      .channel('lobby-rooms-updates')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'room_sessions' },
+        { event: '*', schema: 'public', table: 'rooms' },
         () => {
-          void supabase
-            .from('room_sessions')
-            .select('*')
-            .is('left_at', null)
-            .then(({ data }) => {
-              if (data) setActiveSessions(data);
-            });
-        },
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'rooms' },
-        () => {
-          void fetchLobbyData();
+          void fetchRooms();
         },
       )
       .subscribe();
@@ -101,47 +83,12 @@ export function LobbyPage() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [fetchLobbyData]);
+  }, [fetchRooms]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(interval);
   }, []);
-
-  const statsByRoomId = useMemo(() => {
-    const map = new Map<string, RoomLiveStats>();
-
-    for (const room of rooms) {
-      const sessions = activeSessions.filter((s) => s.room_id === room.id);
-      const uniqueUsers = new Set(sessions.map((s) => s.user_id));
-      const tagSet = new Map<string, string>();
-      for (const s of sessions) {
-        const tag = s.course_tag?.trim();
-        if (tag && !tagSet.has(tag.toLowerCase())) {
-          tagSet.set(tag.toLowerCase(), tag);
-        }
-      }
-
-      let earliestJoinedAt: string | null = null;
-      for (const s of sessions) {
-        if (!earliestJoinedAt || s.joined_at < earliestJoinedAt) {
-          earliestJoinedAt = s.joined_at;
-        }
-      }
-
-      map.set(room.id, {
-        participantCount: uniqueUsers.size,
-        courseTags: Array.from(tagSet.values()),
-        earliestJoinedAt,
-      });
-    }
-
-    return map;
-  }, [rooms, activeSessions]);
-
-  const totalOnline = useMemo(() => {
-    return new Set(activeSessions.map((s) => s.user_id)).size;
-  }, [activeSessions]);
 
   const needsOnboarding = !loadingProfile && (!profile || !profile.display_name?.trim());
 
@@ -189,10 +136,10 @@ export function LobbyPage() {
           </div>
         )}
 
-        {/* Room Cards — Borderless Cool-Alabaster Surfaces with Crisp White Inner Rows */}
+        {/* Room Cards */}
         {loadingRooms ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {[0, 1].map((idx) => (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[0, 1, 2].map((idx) => (
               <div key={idx} className="bg-[#F4F6F9] rounded-3xl p-6 h-72 animate-pulse" />
             ))}
           </div>
@@ -206,14 +153,14 @@ export function LobbyPage() {
               const stats = statsByRoomId.get(room.id) ?? {
                 participantCount: 0,
                 courseTags: [],
-                earliestJoinedAt: null,
+                cycleAnchorMs: null,
               };
               const isPomodoro = room.mode === 'pomodoro';
               const hasActiveParticipants = stats.participantCount > 0;
               const pomoState =
-                isPomodoro && hasActiveParticipants
+                isPomodoro && hasActiveParticipants && stats.cycleAnchorMs !== null
                   ? calculatePomodoroState(
-                      stats.earliestJoinedAt ?? room.cycle_anchor_at,
+                      new Date(stats.cycleAnchorMs).toISOString(),
                       room.focus_minutes,
                       room.break_minutes,
                       nowMs,

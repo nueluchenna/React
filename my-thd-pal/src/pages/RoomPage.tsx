@@ -24,6 +24,7 @@ import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
 import { useRoomSessions } from '@/hooks/useRoomSessions';
+import { useRoomPresenceTrack } from '@/hooks/useRoomPresence';
 import { useStudyPiP } from '@/hooks/useStudyPiP';
 import { PreJoinModal } from '@/components/PreJoinModal';
 import { VideoGrid } from '@/components/room/VideoGrid';
@@ -153,6 +154,17 @@ export function RoomPage() {
   const activeConfig =
     preJoinConfig && preJoinConfig.roomSlug === slug ? preJoinConfig : null;
 
+  const localSession = user ? sessionsByUserId[user.id]?.session : undefined;
+
+  const { syncedCycleAnchorMs } = useRoomPresenceTrack({
+    roomId: room?.id ?? null,
+    roomSlug: room?.slug ?? null,
+    userId: user?.id ?? null,
+    courseTag: localSession?.course_tag ?? activeConfig?.courseTag ?? null,
+    serverClockOffsetMs,
+    enabled: Boolean(livekitToken && room && user),
+  });
+
   useEffect(() => {
     if (activeConfig) {
       setLocalBlurEnabled(activeConfig.backgroundBlur);
@@ -227,14 +239,17 @@ export function RoomPage() {
   const pomodoroState = useMemo(() => {
     if (!room || room.mode !== 'pomodoro') return null;
     const syncedNowMs = nowMs + serverClockOffsetMs;
-    const anchorIso = activeCycleAnchorIso ?? new Date(syncedNowMs).toISOString();
+    const anchorIso =
+      syncedCycleAnchorMs !== null
+        ? new Date(syncedCycleAnchorMs).toISOString()
+        : activeCycleAnchorIso ?? new Date(syncedNowMs).toISOString();
     return calculatePomodoroState(
       anchorIso,
       room.focus_minutes,
       room.break_minutes,
       syncedNowMs,
     );
-  }, [room, activeCycleAnchorIso, nowMs, serverClockOffsetMs]);
+  }, [room, syncedCycleAnchorMs, activeCycleAnchorIso, nowMs, serverClockOffsetMs]);
 
   useEffect(() => {
     if (!pomodoroState) return;
@@ -337,7 +352,12 @@ export function RoomPage() {
   }, [room, activeConfig, livekitToken, connectToRoom]);
 
   useEffect(() => {
+    const handlePageHide = () => {
+      void closeActiveSession();
+    };
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
+      window.removeEventListener('pagehide', handlePageHide);
       void closeActiveSession();
     };
   }, [closeActiveSession]);
@@ -347,8 +367,6 @@ export function RoomPage() {
     clearPreJoinConfig();
     navigate('/');
   }, [closeActiveSession, clearPreJoinConfig, navigate]);
-
-  const localSession = user ? sessionsByUserId[user.id]?.session : undefined;
 
   const handleToggleLocalGoal = useCallback(async () => {
     const sessionId = activeSessionIdRef.current ?? localSession?.id;
