@@ -105,7 +105,7 @@ export function AdminUsagePage() {
   const isAdmin = isAdminEmail(user?.email);
 
   const [profiles, setProfiles] = useState<
-    Pick<Profile, 'id' | 'degree_program' | 'created_at'>[]
+    Pick<Profile, 'id' | 'display_name' | 'degree_program' | 'created_at'>[]
   >([]);
   const [monthSessions, setMonthSessions] = useState<RoomSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,7 +122,7 @@ export function AdminUsagePage() {
     ).toISOString();
 
     const [profilesRes, sessionsRes] = await Promise.all([
-      supabase.from('profiles').select('id, degree_program, created_at'),
+      supabase.from('profiles').select('id, display_name, degree_program, created_at'),
       supabase
         .from('room_sessions')
         .select('*')
@@ -184,7 +184,10 @@ export function AdminUsagePage() {
       }
     }
 
-    const todaySignups = profiles.filter(
+    const verifiedProfiles = profiles.filter((p) => Boolean(p.display_name?.trim()));
+    const pendingVerificationCount = profiles.length - verifiedProfiles.length;
+
+    const todaySignups = verifiedProfiles.filter(
       (p) => new Date(p.created_at).getTime() >= todayMs,
     ).length;
 
@@ -193,16 +196,17 @@ export function AdminUsagePage() {
     const participantHours = totalParticipantMinutes / 60;
     const estimatedEgressGb = participantHours * 0.405;
 
-    // Degree breakdown
+    // Degree breakdown (verified/onboarded students only)
     const degreeCounts = new Map<string, number>();
-    for (const p of profiles) {
-      const key = p.degree_program?.trim() || 'Not set';
+    for (const p of verifiedProfiles) {
+      const key = p.degree_program?.trim() || 'Other';
       degreeCounts.set(key, (degreeCounts.get(key) ?? 0) + 1);
     }
     const degreeBreakdown = Array.from(degreeCounts.entries()).sort((a, b) => b[1] - a[1]);
 
     return {
-      totalUsers: profiles.length,
+      totalUsers: verifiedProfiles.length,
+      pendingVerificationCount,
       monthlyActiveUsers: monthlyActiveUsers.size,
       activeNowCount: activeNowUsers.size,
       totalParticipantMinutes: Math.round(totalParticipantMinutes),
@@ -327,11 +331,11 @@ export function AdminUsagePage() {
           />
 
           <KpiBarCard
-            label="Registered THD Students"
+            label="Verified THD Students"
             usedLabel={`${metrics.totalUsers.toLocaleString()}`}
             limitLabel={`${FREE_TIER_LIMITS.supabaseMonthlyActiveUsers.toLocaleString()} MAU`}
             percent={mauPct}
-            subtext={`${metrics.monthlyActiveUsers} active in study rooms this month (${metrics.todaySignups} new today).`}
+            subtext={`${metrics.monthlyActiveUsers} active in rooms this month (${metrics.todaySignups} verified today · ${metrics.pendingVerificationCount} pending/unverified).`}
             icon={Users}
           />
         </section>
