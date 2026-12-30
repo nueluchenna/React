@@ -217,7 +217,7 @@ export function LoginPage() {
                       spellCheck={false}
                       value={emailPrefix}
                       onChange={(e) => handlePrefixChange(e.target.value)}
-                      placeholder="vorname.nachname"
+                      placeholder="firstname.lastname"
                       required
                       className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none"
                     />

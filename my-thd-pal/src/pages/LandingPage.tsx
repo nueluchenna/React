@@ -146,52 +146,96 @@ export function LandingPage() {
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] tabular-nums shadow-[0_1px_2px_rgba(11,18,33,0.04)]">
                   <span className="w-2 h-2 rounded-full bg-[#0D9488]" />
-                  Live Room
+                  4 Live
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221]">
-                        LM
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221] shrink-0">
+                        OH
                       </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#0B1221]">Lukas M.</p>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0B1221] truncate">Omar H.</p>
                         <p className="text-[11px] text-[#7C8BA1]">EAI · Camera on</p>
                       </div>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
                       <BookOpen className="w-2.5 h-2.5" />
-                      Mathe 2
+                      Control Eng.
                     </span>
                   </div>
                   <div className="rounded-xl bg-[#F0FDFA] px-3 py-2 flex items-center gap-2 text-xs text-[#0F766E] font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
-                    <span className="line-through">Finish Control Engineering Sheet 4</span>
+                    <span className="line-through truncate">Finish Control Engineering Sheet 4</span>
                   </div>
                 </div>
 
                 <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221]">
-                        SK
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221] shrink-0">
+                        AP
                       </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#0B1221]">Sarah K.</p>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0B1221] truncate">Ananya P.</p>
                         <p className="text-[11px] text-[#7C8BA1]">AI · Screen shared</p>
                       </div>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
                       <BookOpen className="w-2.5 h-2.5" />
-                      Algorithmen
+                      Algorithms
                     </span>
                   </div>
                   <div className="rounded-xl bg-[#F4F6F9] px-3 py-2 flex items-center gap-2 text-xs text-[#0B1221] font-medium">
                     <Target className="w-3.5 h-3.5 text-[#7C8BA1] shrink-0" />
-                    <span>Review Dijkstra &amp; past exam 2024</span>
+                    <span className="truncate">Review Dijkstra &amp; past exam 2024</span>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221] shrink-0">
+                        CO
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0B1221] truncate">Chidi O.</p>
+                        <p className="text-[11px] text-[#7C8BA1]">M-AIDS · Camera on</p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
+                      <BookOpen className="w-2.5 h-2.5" />
+                      Statistics
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#F0FDFA] px-3 py-2 flex items-center gap-2 text-xs text-[#0F766E] font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
+                    <span className="line-through truncate">Complete Bayesian inference notes</span>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221] shrink-0">
+                        LM
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0B1221] truncate">Lukas M.</p>
+                        <p className="text-[11px] text-[#7C8BA1]">BWL · Camera off</p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
+                      <BookOpen className="w-2.5 h-2.5" />
+                      Mathe 2
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#F4F6F9] px-3 py-2 flex items-center gap-2 text-xs text-[#0B1221] font-medium">
+                    <Target className="w-3.5 h-3.5 text-[#7C8BA1] shrink-0" />
+                    <span className="truncate">Practice Matrix &amp; Eigenvalue sheets</span>
                   </div>
                 </div>
               </div>

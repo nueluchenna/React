@@ -105,7 +105,7 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Lukas M."
+              placeholder="e.g. Omar H., Ananya P., or Chidi O."
               maxLength={40}
               required
               autoFocus
