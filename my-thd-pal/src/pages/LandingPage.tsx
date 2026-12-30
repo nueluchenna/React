@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PRIVACY_NOTICE } from '@/lib/constants';
 import { Footer } from '@/components/Footer';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const FEATURES = [
   {
@@ -82,12 +83,15 @@ export function LandingPage() {
             </span>
           </Link>
 
-          <Link
-            to="/login"
-            className="px-5 py-2 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-sm font-semibold text-[#0B1221] transition"
-          >
-            Sign in
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              to="/login"
+              className="px-5 py-2 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-sm font-semibold text-[#0B1221] transition"
+            >
+              Sign in
+            </Link>
+          </div>
         </div>
       </header>
 

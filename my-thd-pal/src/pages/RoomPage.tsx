@@ -11,7 +11,6 @@ import {
   Clock,
   Coffee,
   Loader2,
-  MessageSquare,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -32,6 +31,8 @@ import { PreJoinModal } from '@/components/PreJoinModal';
 import { VideoGrid } from '@/components/room/VideoGrid';
 import { RoomControlBar } from '@/components/room/RoomControlBar';
 import { BreakChatDrawer } from '@/components/room/BreakChatDrawer';
+import { BreakVibeBanner } from '@/components/room/BreakVibeBanner';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { ReportUserModal } from '@/components/room/ReportUserModal';
 import { GoalEditModal } from '@/components/room/GoalEditModal';
 
@@ -720,6 +721,8 @@ export function RoomPage() {
               )}
             </button>
 
+            <ThemeToggle compact />
+
             <LiveParticipantCountPill />
           </div>
         </div>
@@ -727,26 +730,11 @@ export function RoomPage() {
 
       {/* Synchronized Break Phase Banner */}
       {isBreakPhase && pomodoroState && (
-        <div className="bg-[#F0FDFA] border-b border-[#CCFBF1]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#0F766E]">
-              <Coffee className="w-4 h-4 text-[#0D9488] shrink-0" />
-              <span>
-                <strong>{room.break_minutes}-minute break</strong> — stretch, grab water, or
-                unmute &amp; chat before the next focus block.
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleToggleChat}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold transition cursor-pointer"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              {chatOpen ? 'Hide Break Chat' : 'Open Break Chat'}
-            </button>
-          </div>
-        </div>
+        <BreakVibeBanner
+          breakMinutes={room.break_minutes}
+          chatOpen={chatOpen}
+          onToggleChat={handleToggleChat}
+        />
       )}
 
       {/* Main Responsive Video Grid / Spotlight Area */}
