@@ -10,8 +10,7 @@ import {
   TGB_CONFIG,
   type ProjectStatus,
 } from './data/projects';
-import { BuiltByTGB } from './components/BuiltByTGB';
-import { FooterSnippetCard } from './components/FooterSnippetCard';
+import { RecentUpdatesCard } from './components/RecentUpdatesCard';
 
 type FilterOption = 'All' | ProjectStatus;
 
@@ -93,10 +92,10 @@ export default function App() {
               Workbench
             </a>
             <a
-              href="#footer-snippet"
+              href="#updates"
               className="rounded-full px-4 py-2 text-sm font-medium text-[#526077] hover:text-[#0B1221] hover:bg-[#F4F6F9] transition"
             >
-              Footer Snippet
+              Recent Updates
             </a>
           </nav>
 
@@ -332,16 +331,26 @@ export default function App() {
           </div>
         </section>
 
-        {/* Reusable Footer Component Showcase */}
-        <FooterSnippetCard />
+        {/* Recent Commits / Changelog Feed */}
+        <RecentUpdatesCard />
       </main>
 
-      {/* Understated Footer on Hub Itself */}
-      <div className="border-t border-[#F1F5F9]">
-        <div className="max-w-4xl w-full mx-auto px-5 sm:px-8">
-          <BuiltByTGB hubUrl={TGB_CONFIG.instagramUrl} />
+      {/* Minimal Hub Footer */}
+      <footer className="border-t border-[#F1F5F9]">
+        <div className="max-w-4xl w-full mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7C8BA1]">
+          <span className="font-mono">
+            {TGB_CONFIG.brandShort} · {TGB_CONFIG.brandFull}
+          </span>
+          <a
+            href={TGB_CONFIG.instagramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-[#0B1221] transition"
+          >
+            Follow the build log on Instagram ({TGB_CONFIG.instagramHandle}) →
+          </a>
         </div>
-      </div>
+      </footer>
 
       <Analytics />
     </div>
