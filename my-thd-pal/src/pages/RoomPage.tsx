@@ -11,14 +11,18 @@ import { Track, type RoomOptions } from 'livekit-client';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Bell,
   BellOff,
   Check,
+  ChevronDown,
   Clock,
   Coffee,
   Loader2,
+  MessageSquare,
   Mic,
   RefreshCw,
+  RotateCcw,
   Share2,
   ShieldCheck,
   Users,
@@ -53,6 +57,19 @@ interface LiveKitTokenResponse {
     mode: 'silent' | 'pomodoro' | 'discussion';
   };
 }
+
+const SHARED_BREAKOUT_ROOMS = [
+  {
+    slug: 'breakout-1',
+    name: 'Breakout Room 1',
+    description: 'Open mic — talk through exercises, slides, or exam prep.',
+  },
+  {
+    slug: 'breakout-2',
+    name: 'Breakout Room 2',
+    description: 'Second open-mic table for parallel group discussions.',
+  },
+] as const;
 
 function LiveParticipantCountPill() {
   const participants = useParticipants();
@@ -205,10 +222,12 @@ export function RoomPage() {
   } | null>(null);
   const [editingGoal, setEditingGoal] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [breakoutMenuOpen, setBreakoutMenuOpen] = useState(false);
 
   const activeSessionIdRef = useRef<string | null>(null);
   const prevPhaseRef = useRef<PomodoroPhase | null>(null);
   const gridContainerRef = useRef<HTMLElement | null>(null);
+  const breakoutMenuRef = useRef<HTMLDivElement | null>(null);
 
   const { sessionsByUserId, refreshSessions } = useRoomSessions(room?.id ?? null);
 
@@ -217,7 +236,14 @@ export function RoomPage() {
 
   const localSession = user ? sessionsByUserId[user.id]?.session : undefined;
 
-  const { syncedCycleAnchorMs } = useRoomPresenceTrack({
+  const {
+    syncedCycleAnchorMs,
+    resetVoteCount,
+    majorityNeeded,
+    hasVotedReset,
+    toggleResetVote,
+    breakoutCountsBySlug,
+  } = useRoomPresenceTrack({
     roomId: room?.id ?? null,
     roomSlug: room?.slug ?? null,
     userId: user?.id ?? null,
@@ -225,6 +251,24 @@ export function RoomPage() {
     serverClockOffsetMs,
     enabled: Boolean(livekitToken && room && user),
   });
+
+  useEffect(() => {
+    if (!breakoutMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (breakoutMenuRef.current && !breakoutMenuRef.current.contains(e.target as Node)) {
+        setBreakoutMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBreakoutMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [breakoutMenuOpen]);
 
   useEffect(() => {
     if (activeConfig) {
@@ -242,6 +286,14 @@ export function RoomPage() {
     let cancelled = false;
     setLoadingRoom(true);
     setRoomError(null);
+    setRoom(null);
+    setLivekitToken(null);
+    setLivekitUrl(null);
+    setConnectionError(null);
+    setChatOpen(false);
+    setUnreadChatCount(0);
+    setBreakoutMenuOpen(false);
+    prevPhaseRef.current = null;
 
     supabase
       .from('rooms')
@@ -428,6 +480,41 @@ export function RoomPage() {
     clearPreJoinConfig();
     navigate('/');
   }, [closeActiveSession, clearPreJoinConfig, navigate]);
+
+  const handleSwitchRoom = useCallback(
+    async (targetSlug: string, options?: { saveReturnToCurrent?: boolean }) => {
+      if (!room || !activeConfig) return;
+      setBreakoutMenuOpen(false);
+      await closeActiveSession();
+
+      const nextConfig: PreJoinConfig = {
+        roomSlug: targetSlug,
+        goal: localSession?.current_goal ?? activeConfig.goal,
+        courseTag: localSession?.course_tag ?? activeConfig.courseTag,
+        cameraEnabled: activeConfig.cameraEnabled,
+        backgroundBlur: localBlurEnabled,
+        videoDeviceId: activeConfig.videoDeviceId,
+        ...(options?.saveReturnToCurrent
+          ? { returnToRoomSlug: room.slug, returnToRoomName: room.name }
+          : {}),
+      };
+
+      setLivekitToken(null);
+      setLivekitUrl(null);
+      setPreJoinConfig(nextConfig);
+      navigate(`/room/${targetSlug}`);
+    },
+    [
+      room,
+      activeConfig,
+      closeActiveSession,
+      localSession?.current_goal,
+      localSession?.course_tag,
+      localBlurEnabled,
+      setPreJoinConfig,
+      navigate,
+    ],
+  );
 
   const handleToggleLocalGoal = useCallback(async () => {
     const sessionId = activeSessionIdRef.current ?? localSession?.id;
@@ -670,9 +757,14 @@ export function RoomPage() {
   }
 
   const isBreakPhase = pomodoroState?.phase === 'break';
+  const totalBreakoutOnline = SHARED_BREAKOUT_ROOMS.reduce(
+    (sum, item) => sum + (breakoutCountsBySlug[item.slug]?.count ?? 0),
+    0,
+  );
 
   return (
     <LiveKitRoom
+      key={room.slug}
       token={livekitToken}
       serverUrl={livekitUrl}
       connect
@@ -725,7 +817,7 @@ export function RoomPage() {
             </div>
           </div>
 
-          {/* Right: Synced Pomodoro Timer + Chime Mute + Live Count */}
+          {/* Right: Synced Pomodoro Timer + Reset Vote + Breakout Switcher + Invite + Live Count */}
           <div className="flex items-center gap-2 shrink-0">
             {pomodoroState && (
               <div className="flex items-center gap-1.5">
@@ -749,6 +841,36 @@ export function RoomPage() {
 
                 <button
                   type="button"
+                  onClick={toggleResetVote}
+                  title={
+                    majorityNeeded <= 1
+                      ? `Reset Pomodoro to ${room.focus_minutes}:00`
+                      : hasVotedReset
+                        ? `Cancel your reset vote (${resetVoteCount}/${majorityNeeded} needed)`
+                        : `Vote to reset Pomodoro (${resetVoteCount}/${majorityNeeded} majority needed)`
+                  }
+                  aria-label={
+                    hasVotedReset ? 'Cancel Pomodoro reset vote' : 'Vote to reset Pomodoro timer'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold tabular-nums transition cursor-pointer ${
+                    hasVotedReset
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221]'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">
+                    {hasVotedReset ? 'Voted' : 'Reset'}
+                  </span>
+                  {resetVoteCount > 0 && majorityNeeded > 1 && (
+                    <span className="font-bold">
+                      {resetVoteCount}/{majorityNeeded}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setChimeMuted((prev) => !prev)}
                   title={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
                   aria-label={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
@@ -761,6 +883,118 @@ export function RoomPage() {
                   )}
                 </button>
               </div>
+            )}
+
+            {/* Direct Breakout Room Switcher inside Pomodoro Rooms */}
+            {room.mode === 'pomodoro' && (
+              <div ref={breakoutMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBreakoutMenuOpen((prev) => !prev)}
+                  aria-expanded={breakoutMenuOpen}
+                  title="Hop into a shared Breakout Room to talk with study buddies"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold tabular-nums transition cursor-pointer ${
+                    breakoutMenuOpen
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Breakout</span>
+                  {totalBreakoutOnline > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        breakoutMenuOpen
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      }`}
+                    >
+                      {totalBreakoutOnline}
+                    </span>
+                  )}
+                  <ChevronDown className="w-3 h-3 opacity-70" />
+                </button>
+
+                {breakoutMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-80 rounded-3xl bg-white border border-[#E2E8F0] shadow-2xl p-3 space-y-2 z-50">
+                    <div className="px-2 pt-1 pb-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+                        Shared Breakout Rooms
+                      </p>
+                      <p className="text-[11px] text-[#7C8BA1] mt-0.5">
+                        Hop in to discuss a problem — come back to {room.name} in 1 click.
+                      </p>
+                    </div>
+
+                    {SHARED_BREAKOUT_ROOMS.map((br) => {
+                      const stats = breakoutCountsBySlug[br.slug];
+                      const count = stats?.count ?? 0;
+                      const tags = stats?.tags ?? [];
+                      return (
+                        <button
+                          key={br.slug}
+                          type="button"
+                          onClick={() =>
+                            void handleSwitchRoom(br.slug, { saveReturnToCurrent: true })
+                          }
+                          className="w-full text-left rounded-2xl bg-[#F4F6F9] hover:bg-[#E9EEF5] p-3.5 transition cursor-pointer group"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-display font-bold text-sm text-[#0B1221]">
+                              <Mic className="w-3.5 h-3.5 text-[#2563EB]" />
+                              {br.name}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white text-[#526077] tabular-nums">
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  count > 0 ? 'bg-[#0D9488]' : 'bg-[#7C8BA1]/50'
+                                }`}
+                              />
+                              {count} live
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-[#526077] mt-1 leading-relaxed">
+                            {br.description}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2 mt-2.5">
+                            <div className="flex items-center gap-1 flex-wrap min-w-0">
+                              {tags.slice(0, 2).map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="px-2 py-0.5 rounded-full bg-white text-[10px] font-semibold text-[#526077] truncate max-w-[100px]"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] shrink-0 group-hover:translate-x-0.5 transition-transform">
+                              Hop In
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 1-Click Return to Pomodoro Room when inside a Breakout Room */}
+            {room.mode === 'discussion' && activeConfig.returnToRoomSlug && (
+              <button
+                type="button"
+                onClick={() => void handleSwitchRoom(activeConfig.returnToRoomSlug!)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  Back to {activeConfig.returnToRoomName ?? 'Pomodoro'}
+                </span>
+                <span className="sm:hidden">Back</span>
+              </button>
             )}
 
             <button
@@ -792,6 +1026,35 @@ export function RoomPage() {
           </div>
         </div>
       </header>
+
+      {/* Majority Reset Vote Banner */}
+      {room.mode === 'pomodoro' && resetVoteCount > 0 && resetVoteCount < majorityNeeded && (
+        <div className="bg-[#FEF3C7] border-b border-[#E2E8F0]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#B45309] tabular-nums">
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>
+                <strong className="font-semibold">
+                  {resetVoteCount} of {majorityNeeded}
+                </strong>{' '}
+                needed voted to reset the Pomodoro timer to {room.focus_minutes}:00
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleResetVote}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                hasVotedReset
+                  ? 'bg-white text-[#0B1221] hover:bg-[#F4F6F9]'
+                  : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+              }`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              {hasVotedReset ? 'Cancel Vote' : 'Vote Reset'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Synchronized Break Phase Banner */}
       {isBreakPhase && pomodoroState && (

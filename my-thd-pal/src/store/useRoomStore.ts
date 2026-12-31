@@ -7,6 +7,8 @@ export interface PreJoinConfig {
   cameraEnabled: boolean;
   backgroundBlur: boolean;
   videoDeviceId?: string;
+  returnToRoomSlug?: string;
+  returnToRoomName?: string;
 }
 
 interface RoomStoreState {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export const GLOBAL_PRESENCE_CHANNEL = 'studyroom-global-presence';
@@ -9,6 +9,8 @@ export interface RoomPresencePayload {
   roomSlug: string;
   courseTag: string | null;
   cycleAnchorMs: number;
+  cycleVersion: number;
+  resetRequested: boolean;
 }
 
 export interface RoomPresenceStats {
@@ -34,11 +36,41 @@ function extractPayloads(
             typeof entry.cycleAnchorMs === 'number' && Number.isFinite(entry.cycleAnchorMs)
               ? entry.cycleAnchorMs
               : Date.now(),
+          cycleVersion:
+            typeof entry.cycleVersion === 'number' && Number.isFinite(entry.cycleVersion)
+              ? entry.cycleVersion
+              : 0,
+          resetRequested: Boolean(entry.resetRequested),
         });
       }
     }
   }
   return result;
+}
+
+function resolveCanonicalCycle(payloads: RoomPresencePayload[]): {
+  cycleVersion: number;
+  cycleAnchorMs: number | null;
+} {
+  let maxVersion = -1;
+  let anchorForMaxVersion: number | null = null;
+
+  for (const p of payloads) {
+    if (p.cycleVersion > maxVersion) {
+      maxVersion = p.cycleVersion;
+      anchorForMaxVersion = p.cycleAnchorMs;
+    } else if (
+      p.cycleVersion === maxVersion &&
+      (anchorForMaxVersion === null || p.cycleAnchorMs < anchorForMaxVersion)
+    ) {
+      anchorForMaxVersion = p.cycleAnchorMs;
+    }
+  }
+
+  return {
+    cycleVersion: Math.max(0, maxVersion),
+    cycleAnchorMs: anchorForMaxVersion,
+  };
 }
 
 /**
@@ -48,6 +80,9 @@ function extractPayloads(
  */
 export function useLobbyPresence() {
   const [statsByRoomId, setStatsByRoomId] = useState<Map<string, RoomPresenceStats>>(
+    () => new Map(),
+  );
+  const [statsBySlug, setStatsBySlug] = useState<Map<string, RoomPresenceStats>>(
     () => new Map(),
   );
   const [totalOnline, setTotalOnline] = useState(0);
@@ -60,41 +95,43 @@ export function useLobbyPresence() {
       const allUsers = new Set<string>();
       const byRoom = new Map<
         string,
-        { users: Set<string>; tags: Map<string, string>; earliestAnchor: number | null }
+        { slug: string; users: Set<string>; tags: Map<string, string>; list: RoomPresencePayload[] }
       >();
 
       for (const p of payloads) {
         allUsers.add(p.userId);
         let bucket = byRoom.get(p.roomId);
         if (!bucket) {
-          bucket = { users: new Set(), tags: new Map(), earliestAnchor: null };
+          bucket = { slug: p.roomSlug, users: new Set(), tags: new Map(), list: [] };
           byRoom.set(p.roomId, bucket);
         }
         bucket.users.add(p.userId);
+        bucket.list.push(p);
 
         const tag = p.courseTag?.trim();
         if (tag && !bucket.tags.has(tag.toLowerCase())) {
           bucket.tags.set(tag.toLowerCase(), tag);
         }
+      }
 
-        if (
-          bucket.earliestAnchor === null ||
-          p.cycleAnchorMs < bucket.earliestAnchor
-        ) {
-          bucket.earliestAnchor = p.cycleAnchorMs;
+      const nextById = new Map<string, RoomPresenceStats>();
+      const nextBySlug = new Map<string, RoomPresenceStats>();
+
+      for (const [roomId, bucket] of byRoom.entries()) {
+        const { cycleAnchorMs } = resolveCanonicalCycle(bucket.list);
+        const stat: RoomPresenceStats = {
+          participantCount: bucket.users.size,
+          courseTags: Array.from(bucket.tags.values()),
+          cycleAnchorMs,
+        };
+        nextById.set(roomId, stat);
+        if (bucket.slug) {
+          nextBySlug.set(bucket.slug, stat);
         }
       }
 
-      const nextMap = new Map<string, RoomPresenceStats>();
-      for (const [roomId, bucket] of byRoom.entries()) {
-        nextMap.set(roomId, {
-          participantCount: bucket.users.size,
-          courseTags: Array.from(bucket.tags.values()),
-          cycleAnchorMs: bucket.earliestAnchor,
-        });
-      }
-
-      setStatsByRoomId(nextMap);
+      setStatsByRoomId(nextById);
+      setStatsBySlug(nextBySlug);
       setTotalOnline(allUsers.size);
     };
 
@@ -109,7 +146,7 @@ export function useLobbyPresence() {
     };
   }, []);
 
-  return { statsByRoomId, totalOnline };
+  return { statsByRoomId, statsBySlug, totalOnline };
 }
 
 interface UseRoomPresenceTrackOptions {
@@ -122,12 +159,9 @@ interface UseRoomPresenceTrackOptions {
 }
 
 /**
- * Tracks the current student's live presence in a study room and synchronizes a
- * single canonical Pomodoro `cycleAnchorMs` across every participant in that room.
- *
- * - First student in an empty room starts a fresh cycle (`now + serverClockOffsetMs`).
- * - Subsequent students adopt the room's existing `cycleAnchorMs` and persist it in
- *   their own presence payload, so even if the first student leaves, the timer never jumps.
+ * Tracks the current student's live presence in a study room, synchronizes a
+ * single canonical Pomodoro `cycleAnchorMs` across every participant, and
+ * coordinates majority-vote Pomodoro timer resets (strictly > 50% of live users).
  */
 export function useRoomPresenceTrack({
   roomId,
@@ -139,9 +173,16 @@ export function useRoomPresenceTrack({
 }: UseRoomPresenceTrackOptions) {
   const [syncedCycleAnchorMs, setSyncedCycleAnchorMs] = useState<number | null>(null);
   const [liveCount, setLiveCount] = useState<number>(1);
+  const [resetVoteCount, setResetVoteCount] = useState<number>(0);
+  const [hasVotedReset, setHasVotedReset] = useState<boolean>(false);
+  const [breakoutCountsBySlug, setBreakoutCountsBySlug] = useState<
+    Record<string, { count: number; tags: string[] }>
+  >({});
 
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const anchorRef = useRef<number | null>(null);
+  const versionRef = useRef<number>(0);
+  const votedRef = useRef<boolean>(false);
   const subscribedRef = useRef(false);
   const courseTagRef = useRef(courseTag);
   const clockOffsetRef = useRef(serverClockOffsetMs);
@@ -154,8 +195,7 @@ export function useRoomPresenceTrack({
     clockOffsetRef.current = serverClockOffsetMs;
   }, [serverClockOffsetMs]);
 
-  // Re-track when courseTag changes while already inside the room
-  useEffect(() => {
+  const trackCurrentState = useCallback(() => {
     if (
       !subscribedRef.current ||
       !channelRef.current ||
@@ -171,15 +211,34 @@ export function useRoomPresenceTrack({
       userId,
       roomId,
       roomSlug,
-      courseTag: courseTag || null,
+      courseTag: courseTagRef.current || null,
       cycleAnchorMs: anchorRef.current,
+      cycleVersion: versionRef.current,
+      resetRequested: votedRef.current,
     } satisfies RoomPresencePayload);
-  }, [courseTag, roomId, roomSlug, userId]);
+  }, [roomId, roomSlug, userId]);
+
+  // Re-track when courseTag changes while already inside the room
+  useEffect(() => {
+    trackCurrentState();
+  }, [courseTag, trackCurrentState]);
+
+  const toggleResetVote = useCallback(() => {
+    if (!subscribedRef.current || !channelRef.current || anchorRef.current === null) return;
+    const nextVoted = !votedRef.current;
+    votedRef.current = nextVoted;
+    setHasVotedReset(nextVoted);
+    trackCurrentState();
+  }, [trackCurrentState]);
 
   useEffect(() => {
     if (!enabled || !roomId || !roomSlug || !userId) return;
 
     anchorRef.current = null;
+    versionRef.current = 0;
+    votedRef.current = false;
+    setHasVotedReset(false);
+    setResetVoteCount(0);
     subscribedRef.current = false;
 
     const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL, {
@@ -190,36 +249,97 @@ export function useRoomPresenceTrack({
     channelRef.current = channel;
 
     const syncFromRoom = () => {
-      const payloads = extractPayloads(channel.presenceState()).filter(
-        (p) => p.roomId === roomId,
-      );
+      const allPayloads = extractPayloads(channel.presenceState());
 
-      const distinctUsers = new Set(payloads.map((p) => p.userId));
-      setLiveCount(Math.max(1, distinctUsers.size));
-
-      // Canonical anchor = earliest cycleAnchorMs among everyone currently in this room
-      let earliest: number | null = null;
-      for (const p of payloads) {
-        if (earliest === null || p.cycleAnchorMs < earliest) {
-          earliest = p.cycleAnchorMs;
+      // Track live counts for breakout rooms so Pomodoro rooms show live breakout occupancy
+      const breakoutMap: Record<string, { users: Set<string>; tags: Set<string> }> = {};
+      for (const p of allPayloads) {
+        if (p.roomSlug.startsWith('breakout-')) {
+          if (!breakoutMap[p.roomSlug]) {
+            breakoutMap[p.roomSlug] = { users: new Set(), tags: new Set() };
+          }
+          breakoutMap[p.roomSlug].users.add(p.userId);
+          if (p.courseTag?.trim()) {
+            breakoutMap[p.roomSlug].tags.add(p.courseTag.trim());
+          }
         }
       }
+      const nextBreakouts: Record<string, { count: number; tags: string[] }> = {};
+      for (const [slugKey, data] of Object.entries(breakoutMap)) {
+        nextBreakouts[slugKey] = {
+          count: data.users.size,
+          tags: Array.from(data.tags),
+        };
+      }
+      setBreakoutCountsBySlug(nextBreakouts);
 
-      if (earliest !== null && earliest !== anchorRef.current) {
-        anchorRef.current = earliest;
-        setSyncedCycleAnchorMs(earliest);
+      // Current room payloads
+      const roomPayloads = allPayloads.filter((p) => p.roomId === roomId);
+      const distinctUsers = new Set(roomPayloads.map((p) => p.userId));
+      const totalUsers = Math.max(1, distinctUsers.size);
+      setLiveCount(totalUsers);
 
-        // Adopt the canonical anchor in our own presence payload so if the
-        // earliest joiner leaves later, the remaining students keep the exact timer.
+      // Count distinct users requesting a Pomodoro reset
+      const voters = new Set(
+        roomPayloads.filter((p) => p.resetRequested).map((p) => p.userId),
+      );
+      const voteCount = voters.size;
+      const needed = Math.floor(totalUsers / 2) + 1;
+      setResetVoteCount(voteCount);
+
+      // Check if another participant already bumped cycleVersion (majority reset executed)
+      const { cycleVersion: remoteVersion, cycleAnchorMs: remoteAnchor } =
+        resolveCanonicalCycle(roomPayloads);
+
+      if (
+        remoteAnchor !== null &&
+        (remoteVersion > versionRef.current ||
+          (remoteVersion === versionRef.current && remoteAnchor !== anchorRef.current))
+      ) {
+        const wasResetBump = remoteVersion > versionRef.current;
+        versionRef.current = remoteVersion;
+        anchorRef.current = remoteAnchor;
+        setSyncedCycleAnchorMs(remoteAnchor);
+
+        if (wasResetBump) {
+          votedRef.current = false;
+          setHasVotedReset(false);
+        }
+
         if (subscribedRef.current) {
           void channel.track({
             userId,
             roomId,
             roomSlug,
             courseTag: courseTagRef.current || null,
-            cycleAnchorMs: earliest,
+            cycleAnchorMs: remoteAnchor,
+            cycleVersion: remoteVersion,
+            resetRequested: votedRef.current,
           } satisfies RoomPresencePayload);
         }
+        return;
+      }
+
+      // If strict majority (>50%) voted to reset, trigger a synchronized new cycle!
+      if (voteCount >= needed && subscribedRef.current) {
+        const nextVersion = versionRef.current + 1;
+        const freshAnchor = Date.now() + clockOffsetRef.current;
+        versionRef.current = nextVersion;
+        anchorRef.current = freshAnchor;
+        votedRef.current = false;
+        setHasVotedReset(false);
+        setResetVoteCount(0);
+        setSyncedCycleAnchorMs(freshAnchor);
+
+        void channel.track({
+          userId,
+          roomId,
+          roomSlug,
+          courseTag: courseTagRef.current || null,
+          cycleAnchorMs: freshAnchor,
+          cycleVersion: nextVersion,
+          resetRequested: false,
+        } satisfies RoomPresencePayload);
       }
     };
 
@@ -231,17 +351,13 @@ export function useRoomPresenceTrack({
         if (status !== 'SUBSCRIBED') return;
         subscribedRef.current = true;
 
-        // Check if someone is already in this room before picking our initial anchor
         const existing = extractPayloads(channel.presenceState()).filter(
           (p) => p.roomId === roomId,
         );
-        let initialAnchor = Date.now() + clockOffsetRef.current;
-        for (const p of existing) {
-          if (p.cycleAnchorMs < initialAnchor) {
-            initialAnchor = p.cycleAnchorMs;
-          }
-        }
+        const { cycleVersion, cycleAnchorMs } = resolveCanonicalCycle(existing);
 
+        const initialAnchor = cycleAnchorMs ?? Date.now() + clockOffsetRef.current;
+        versionRef.current = cycleVersion;
         anchorRef.current = initialAnchor;
         setSyncedCycleAnchorMs(initialAnchor);
 
@@ -251,6 +367,8 @@ export function useRoomPresenceTrack({
           roomSlug,
           courseTag: courseTagRef.current || null,
           cycleAnchorMs: initialAnchor,
+          cycleVersion,
+          resetRequested: false,
         } satisfies RoomPresencePayload);
       });
 
@@ -262,5 +380,15 @@ export function useRoomPresenceTrack({
     };
   }, [enabled, roomId, roomSlug, userId]);
 
-  return { syncedCycleAnchorMs, presenceLiveCount: liveCount };
+  const majorityNeeded = Math.floor(liveCount / 2) + 1;
+
+  return {
+    syncedCycleAnchorMs,
+    presenceLiveCount: liveCount,
+    resetVoteCount,
+    majorityNeeded,
+    hasVotedReset,
+    toggleResetVote,
+    breakoutCountsBySlug,
+  };
 }
