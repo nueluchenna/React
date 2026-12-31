@@ -65,3 +65,149 @@ h3,
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* ============================================================================
+   Manni Design System — System-Default Obsidian Dark Mode (html.dark)
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  --brand-bg: #070709;
+  --brand-surface: #121216;
+  --brand-surface-hover: #1c1c22;
+  --brand-pill: #18181e;
+  --brand-pill-hover: #24242c;
+  --brand-border: rgba(255, 255, 255, 0.08);
+  --brand-divider: rgba(255, 255, 255, 0.08);
+  --brand-ink: #f4f4f5;
+  --brand-muted: #a1a1aa;
+  --brand-subtle: #71717a;
+  --brand-cobalt-soft: rgba(255, 255, 255, 0.07);
+  --brand-positive-soft: rgba(255, 255, 255, 0.05);
+  --brand-warning-soft: rgba(245, 158, 11, 0.14);
+  --brand-danger-soft: rgba(244, 63, 94, 0.14);
+}
+
+html.dark,
+html.dark body {
+  background-color: #070709 !important;
+  color: #f4f4f5 !important;
+}
+
+html.dark .min-h-screen.bg-white {
+  background-color: #070709 !important;
+  background-image: radial-gradient(
+    ellipse 75% 50% at 50% 100%,
+    rgba(29, 53, 130, 0.28),
+    transparent 72%
+  ) !important;
+  background-attachment: fixed;
+}
+
+html.dark .bg-white {
+  background-color: #0e0e12 !important;
+}
+
+html.dark .bg-\[\#F4F6F9\] .bg-white,
+html.dark .bg-\[\#F0FDFA\] .bg-white,
+html.dark .bg-\[\#EBF0F5\] .bg-white,
+html.dark [role="dialog"] > .bg-white,
+html.dark .shadow-2xl.bg-white {
+  background-color: #16161b !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-white\/95 {
+  background-color: rgba(10, 10, 13, 0.84) !important;
+}
+
+html.dark .bg-white\/92 {
+  background-color: rgba(14, 14, 18, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+html.dark .bg-white\/90 {
+  background-color: rgba(14, 14, 18, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html.dark .bg-\[\#F4F6F9\] {
+  background-color: #121216 !important;
+}
+
+html.dark .hover\:bg-\[\#E9EEF5\]:hover,
+html.dark .hover\:bg-\[\#F4F6F9\]:hover {
+  background-color: #1c1c22 !important;
+}
+
+html.dark .bg-\[\#EBF0F5\] {
+  background-color: #18181e !important;
+}
+
+html.dark .hover\:bg-\[\#E1E8F0\]:hover,
+html.dark .hover\:bg-\[\#EBF0F5\]:hover {
+  background-color: #24242c !important;
+}
+
+html.dark .text-\[\#0B1221\] {
+  color: #f4f4f5 !important;
+}
+
+html.dark .hover\:text-\[\#0B1221\]:hover {
+  color: #ffffff !important;
+}
+
+html.dark .text-\[\#526077\] {
+  color: #a1a1aa !important;
+}
+
+html.dark .text-\[\#7C8BA1\] {
+  color: #71717a !important;
+}
+
+html.dark .border-\[\#F1F5F9\],
+html.dark .border-\[\#E6EAF0\],
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-\[\#CBD5E1\] {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-\[\#0D9488\] {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+}
+
+html.dark span.rounded-full.bg-\[\#0D9488\] {
+  background-color: #34d399 !important;
+}
+
+html.dark .bg-\[\#EFF6FF\] {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+html.dark .text-\[\#1D4ED8\] {
+  color: #e4e4e7 !important;
+}
+
+html.dark .bg-\[\#F0FDFA\] {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+html.dark .text-\[\#0F766E\] {
+  color: #a7f3d0 !important;
+}
+
+html.dark .bg-\[\#FEF3C7\] {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+html.dark .text-\[\#B45309\] {
+  color: #fcd34d !important;
+}
+
+html.dark .bg-\[\#FEE2E2\] {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+html.dark .text-\[\#BE123C\] {
+  color: #fb7185 !important;
+}

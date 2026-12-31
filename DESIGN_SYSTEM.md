@@ -6,7 +6,10 @@
 ---
 
 ## 1. Design Philosophy
-- **Light, Editorial, Calm, High-Contrast:** Pure white canvas (`#FFFFFF`) paired with deep navy ink (`#0B1221`) and borderless cool-alabaster surfaces (`#F4F6F9`).
+- **Editorial, Calm, High-Contrast (Light + System-Default Obsidian Dark):**
+  - **Light Mode:** Pure white canvas (`#FFFFFF`) paired with deep navy ink (`#0B1221`) and borderless cool-alabaster surfaces (`#F4F6F9`).
+  - **Dark Mode (System Default):** Ultra-minimal Gemini/Linear-inspired obsidian canvas (`#070709`) with a whisper-soft bottom-center midnight radial glow (`rgba(29, 53, 130, 0.28)`), neutral graphite surfaces (`#121216` / `#16161B`), hairline `rgba(255, 255, 255, 0.08)` borders, and restrained monochrome controls (zero muddy slate-blue or loud neon pills).
+  - Always follow `prefers-color-scheme: dark` by default with a `rounded-full` Sun/Moon toggle pill in the top bar (persisted in `localStorage` and applied via `html.dark` before first paint to prevent theme flash).
 - **Tactile Pill Geometry:** All interactive actions, nav tabs, and status indicators use `rounded-full` pills; section containers use generous `rounded-3xl` radii; inner list items use `rounded-2xl`.
 - **Zero Visual Clutter:** Prefer whitespace, typographic hierarchy (`Plus Jakarta Sans` + `Inter`), and soft surface fills over heavy borders or drop shadows.
 - **Mobile & Tablet First:** Clean sticky top bar on desktop, flat fixed bottom navigation on mobile (`md:hidden`), generous touch targets (`py-2.5 px-4+`).
@@ -34,6 +37,20 @@
 | `--brand-warning-soft` | `#FEF3C7` | `bg-[#FEF3C7] text-[#B45309]` | Amber highlights, learning state, dialect tags |
 | `--brand-danger` | `#BE123C` | `text-[#BE123C]` / `bg-[#BE123C]` | Destructive actions, active stop-recording CTA, offline/error text |
 | `--brand-danger-soft` | `#FEE2E2` | `bg-[#FEE2E2] text-[#BE123C]` | Error banners, offline status pill, danger hover fills |
+
+### Dark Mode Tokens (`html.dark` — System Default)
+
+| Role | Value | Usage |
+| :--- | :--- | :--- |
+| Canvas | `#070709` + bottom radial glow `rgba(29, 53, 130, 0.28)` | Full-screen obsidian canvas (`meta[name="theme-color"] = #070709`) |
+| Surface (alabaster) | `#121216` (hover `#1C1C22`) | Section cards, stat cards, feed containers |
+| Nested Card / Modal | `#16161B` | Inner rows, dialog cards, dropdown menus |
+| Smoked Glass | `rgba(10, 10, 13, 0.84)` / `rgba(14, 14, 18, 0.84)` | Sticky headers, floating docks, video overlays |
+| Secondary Pill | `#18181E` (hover `#24242C`) | Secondary buttons, inactive dock actions |
+| Hairline Border | `rgba(255, 255, 255, 0.08)` | Dividers, glass overlays, modal borders |
+| Primary / Muted / Subtle Ink | `#F4F4F5` / `#A1A1AA` / `#71717A` | Headings, body, captions |
+| Active Toggle Pill | `#F4F4F5` fill + `#09090B` ink | Active cam/mic/filter pills (restrained monochrome — no loud neon teal) |
+| Danger Pill | `rgba(244, 63, 94, 0.14)` fill + `#FB7185` ink | Leave / destructive actions |
 
 ---
 
@@ -104,7 +121,7 @@ Every main tab starts with:
 ---
 
 ## 6. Strict Anti-Patterns (NEVER Do These)
-1. **NEVER** use dark-mode backgrounds (`bg-slate-950`, `bg-gray-900`, `bg-zinc-950`) unless the user explicitly asks for dark mode.
+1. **NEVER** use muddy slate/gray dark backgrounds (`bg-slate-950`, `bg-gray-900`, `bg-zinc-900`) or loud neon/rainbow pills in dark mode — always use the defined Manni Obsidian Dark Mode tokens (`#070709` / `#121216` / `#18181E` + restrained monochrome active states) and default to the user's system theme with a toggle.
 2. **NEVER** use boxy `rounded-md` or `rounded-lg` for primary buttons — always use `rounded-full` pills.
 3. **NEVER** wrap `#F4F6F9` alabaster cards in dark or heavy borders (`border-slate-700`, `border-gray-300`).
 4. **NEVER** put `shadow-lg` or `shadow-xl` on static page cards — reserve deep shadows (`shadow-2xl`) strictly for floating modals and toasts.

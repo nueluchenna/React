@@ -6,6 +6,6 @@ alwaysApply: true
 
 Before creating, editing, or reviewing any UI file:
 1. Read `DESIGN_SYSTEM.md` at the repository root in full.
-2. Strictly follow the Manni Design System tokens (`#FFFFFF` canvas, `#F4F6F9` borderless `rounded-3xl` cards, `#EBF0F5` secondary pills, `#2563EB` primary cobalt pills, `#0B1221` navy ink, `#526077` muted text, `#0D9488` positive teal, `#BE123C`/`#FEE2E2` danger).
+2. Strictly follow the Manni Design System tokens — Light Mode (`#FFFFFF` canvas, `#F4F6F9` borderless `rounded-3xl` cards, `#EBF0F5` secondary pills, `#2563EB` primary cobalt pills, `#0B1221` navy ink, `#526077` muted text, `#0D9488` positive teal, `#BE123C`/`#FEE2E2` danger) and System-Default Obsidian Dark Mode (`#070709` canvas + subtle bottom midnight glow, `#121216`/`#16161B` graphite surfaces, `#F4F4F5` ink, monochrome active pills, with a `rounded-full` toggle).
 3. Use `Plus Jakarta Sans` for headings (`.font-display`), `Inter` for body, `tabular-nums` for dynamic numbers, and `rounded-full` pills for all buttons and status chips.
-4. Never use dark backgrounds (`bg-slate-950`), boxy `rounded-md` buttons, or heavy borders around `#F4F6F9` cards unless explicitly requested.
+4. Never use muddy slate dark backgrounds (`bg-slate-950`), boxy `rounded-md` buttons, or heavy borders around cards.
