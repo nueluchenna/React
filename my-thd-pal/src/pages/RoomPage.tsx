@@ -19,14 +19,17 @@ import {
   Clock,
   Coffee,
   Loader2,
+  LogOut,
   MessageSquare,
   Mic,
+  PictureInPicture2,
   RefreshCw,
   RotateCcw,
   Share2,
   ShieldCheck,
   Users,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Room } from '@/types/database';
@@ -215,8 +218,11 @@ export function RoomPage() {
   const [loadingRoom, setLoadingRoom] = useState(true);
   const [roomError, setRoomError] = useState<string | null>(null);
 
-  const [livekitToken, setLivekitToken] = useState<string | null>(null);
-  const [livekitUrl, setLivekitUrl] = useState<string | null>(null);
+  const [livekitAuth, setLivekitAuth] = useState<{
+    token: string;
+    url: string;
+    roomSlug: string;
+  } | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
@@ -235,8 +241,10 @@ export function RoomPage() {
   const [editingGoal, setEditingGoal] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [breakoutMenuOpen, setBreakoutMenuOpen] = useState(false);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
 
   const activeSessionIdRef = useRef<string | null>(null);
+  const connectRequestIdRef = useRef(0);
   const prevPhaseRef = useRef<PomodoroPhase | null>(null);
   const gridContainerRef = useRef<HTMLElement | null>(null);
   const breakoutMenuRef = useRef<HTMLDivElement | null>(null);
@@ -260,12 +268,18 @@ export function RoomPage() {
     toggleResetVote,
     breakoutCountsBySlug,
   } = useRoomPresenceTrack({
-    roomId: room?.id ?? null,
-    roomSlug: room?.slug ?? null,
+    roomId: room?.slug === slug ? (room?.id ?? null) : null,
+    roomSlug: room?.slug === slug ? (room?.slug ?? null) : null,
     userId: user?.id ?? null,
     courseTag: localSession?.course_tag ?? activeConfig?.courseTag ?? null,
     serverClockOffsetMs,
-    enabled: Boolean(livekitToken && room && user),
+    enabled: Boolean(
+      livekitAuth &&
+        room &&
+        user &&
+        room.slug === slug &&
+        livekitAuth.roomSlug === room.slug,
+    ),
   });
 
   useEffect(() => {
@@ -300,15 +314,16 @@ export function RoomPage() {
     }
 
     let cancelled = false;
+    connectRequestIdRef.current += 1;
     setLoadingRoom(true);
     setRoomError(null);
     setRoom(null);
-    setLivekitToken(null);
-    setLivekitUrl(null);
+    setLivekitAuth(null);
     setConnectionError(null);
     setChatOpen(false);
     setUnreadChatCount(0);
     setBreakoutMenuOpen(false);
+    setLeaveModalOpen(false);
     prevPhaseRef.current = null;
 
     supabase
@@ -408,7 +423,12 @@ export function RoomPage() {
   }, []);
 
   const connectToRoom = useCallback(async () => {
-    if (!room || !activeConfig || !user) return;
+    if (!room || !activeConfig || !user || !slug) return;
+    if (room.slug !== slug || activeConfig.roomSlug !== slug) return;
+
+    const requestId = ++connectRequestIdRef.current;
+    const targetRoomId = room.id;
+    const targetSlug = room.slug;
 
     setConnecting(true);
     setConnectionError(null);
@@ -417,11 +437,13 @@ export function RoomPage() {
       const { data, error } = await supabase.functions.invoke<LiveKitTokenResponse>(
         'create-livekit-token',
         {
-          body: { roomSlug: room.slug },
+          body: { roomSlug: targetSlug },
         },
       );
 
-      if (error || !data?.token) {
+      if (connectRequestIdRef.current !== requestId) return;
+
+      if (error || !data?.token || data.room?.slug !== targetSlug) {
         const msg =
           error?.message ||
           'Could not obtain LiveKit room token. Make sure the create-livekit-token Edge Function is deployed with LIVEKIT_API_KEY, LIVEKIT_API_SECRET, and LIVEKIT_URL.';
@@ -433,15 +455,17 @@ export function RoomPage() {
       await supabase
         .from('room_sessions')
         .update({ left_at: new Date().toISOString() })
-        .eq('room_id', room.id)
+        .eq('room_id', targetRoomId)
         .eq('user_id', user.id)
         .is('left_at', null);
+
+      if (connectRequestIdRef.current !== requestId) return;
 
       const clientBeforeInsertMs = Date.now();
       const { data: sessionRow, error: sessionErr } = await supabase
         .from('room_sessions')
         .insert({
-          room_id: room.id,
+          room_id: targetRoomId,
           user_id: user.id,
           current_goal: activeConfig.goal,
           course_tag: activeConfig.courseTag || null,
@@ -450,6 +474,16 @@ export function RoomPage() {
         .select('id, joined_at')
         .single();
       const clientAfterInsertMs = Date.now();
+
+      if (connectRequestIdRef.current !== requestId) {
+        if (sessionRow) {
+          void supabase
+            .from('room_sessions')
+            .update({ left_at: new Date().toISOString() })
+            .eq('id', sessionRow.id);
+        }
+        return;
+      }
 
       if (sessionErr) {
         console.error('Failed to record room_session:', sessionErr.message);
@@ -464,21 +498,29 @@ export function RoomPage() {
         void refreshSessions();
       }
 
-      setLivekitToken(data.token);
-      setLivekitUrl(data.url || import.meta.env.VITE_LIVEKIT_URL || '');
+      setLivekitAuth({
+        token: data.token,
+        url: data.url || import.meta.env.VITE_LIVEKIT_URL || '',
+        roomSlug: targetSlug,
+      });
     } catch (err) {
+      if (connectRequestIdRef.current !== requestId) return;
       setConnectionError(
         err instanceof Error ? err.message : 'Unexpected error connecting to study room.',
       );
     } finally {
-      setConnecting(false);
+      if (connectRequestIdRef.current === requestId) {
+        setConnecting(false);
+      }
     }
-  }, [room, activeConfig, user, refreshSessions]);
+  }, [room, activeConfig, user, slug, refreshSessions]);
 
   useEffect(() => {
-    if (!room || !activeConfig || livekitToken) return;
+    if (!room || !activeConfig || !slug) return;
+    if (room.slug !== slug || activeConfig.roomSlug !== slug) return;
+    if (livekitAuth && livekitAuth.roomSlug === slug) return;
     void connectToRoom();
-  }, [room, activeConfig, livekitToken, connectToRoom]);
+  }, [room, activeConfig, slug, livekitAuth, connectToRoom]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -492,23 +534,26 @@ export function RoomPage() {
   }, [closeActiveSession]);
 
   const handleLeaveRoom = useCallback(async () => {
+    connectRequestIdRef.current += 1;
+    setLeaveModalOpen(false);
     await closeActiveSession();
     clearPreJoinConfig();
     navigate('/');
   }, [closeActiveSession, clearPreJoinConfig, navigate]);
 
-  const handleHeaderBack = useCallback(async () => {
-    if (room?.mode === 'pomodoro' && pipControllerRef.current?.isSupported) {
-      const opened = await pipControllerRef.current.openPiP();
-      if (opened) return;
+  const handleOpenPiPFromModal = useCallback(async () => {
+    setLeaveModalOpen(false);
+    if (pipControllerRef.current?.isSupported) {
+      await pipControllerRef.current.openPiP();
     }
-    await handleLeaveRoom();
-  }, [room?.mode, handleLeaveRoom]);
+  }, []);
 
   const handleSwitchRoom = useCallback(
     async (targetSlug: string, options?: { saveReturnToCurrent?: boolean }) => {
       if (!room || !activeConfig) return;
+      connectRequestIdRef.current += 1;
       setBreakoutMenuOpen(false);
+      setLeaveModalOpen(false);
       await closeActiveSession();
 
       const nextConfig: PreJoinConfig = {
@@ -523,8 +568,8 @@ export function RoomPage() {
           : {}),
       };
 
-      setLivekitToken(null);
-      setLivekitUrl(null);
+      setRoom(null);
+      setLivekitAuth(null);
       setPreJoinConfig(nextConfig);
       navigate(`/room/${targetSlug}`);
     },
@@ -769,7 +814,13 @@ export function RoomPage() {
     );
   }
 
-  if (connecting || !livekitToken || !livekitUrl) {
+  if (
+    connecting ||
+    room.slug !== slug ||
+    !livekitAuth ||
+    livekitAuth.roomSlug !== room.slug ||
+    !livekitAuth.url
+  ) {
     return (
       <div className="min-h-screen bg-white text-[#0B1221] flex items-center justify-center">
         <div className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-[#F4F6F9] text-sm font-semibold text-[#526077]">
@@ -788,9 +839,9 @@ export function RoomPage() {
 
   return (
     <LiveKitRoom
-      key={room.slug}
-      token={livekitToken}
-      serverUrl={livekitUrl}
+      key={livekitAuth.roomSlug}
+      token={livekitAuth.token}
+      serverUrl={livekitAuth.url}
       connect
       audio={false}
       video={activeConfig.cameraEnabled}
@@ -809,17 +860,9 @@ export function RoomPage() {
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => void handleHeaderBack()}
-              title={
-                room.mode === 'pomodoro'
-                  ? 'Pop out into Picture-in-Picture (stay in room)'
-                  : 'Leave room and return to lobby'
-              }
-              aria-label={
-                room.mode === 'pomodoro'
-                  ? 'Pop out into Picture-in-Picture and stay in room'
-                  : 'Leave room and return to lobby'
-              }
+              onClick={() => setLeaveModalOpen(true)}
+              title="Leave room or pop out into Picture-in-Picture"
+              aria-label="Leave room or pop out into Picture-in-Picture"
               className="w-9 h-9 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -1159,6 +1202,68 @@ export function RoomPage() {
           onClose={() => setReportTarget(null)}
           onHideUserLocally={handleHideUserLocally}
         />
+      )}
+
+      {leaveModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0B1221]/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLeaveModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="font-display font-extrabold text-lg text-[#0B1221]">
+                  Leave or Pop Out?
+                </h2>
+                <p className="text-xs text-[#526077] leading-relaxed">
+                  Stay live in {room.name} with a floating Picture-in-Picture window, or leave
+                  the study room.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeaveModalOpen(false)}
+                aria-label="Close dialog"
+                className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              {pipControllerRef.current?.isSupported && (
+                <button
+                  type="button"
+                  onClick={() => void handleOpenPiPFromModal()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
+                >
+                  <PictureInPicture2 className="w-4 h-4" />
+                  Pop Out (Picture-in-Picture)
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleLeaveRoom()}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] text-sm font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                Leave Call
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLeaveModalOpen(false)}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] text-sm font-semibold transition cursor-pointer"
+              >
+                Stay in Room
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </LiveKitRoom>
   );
