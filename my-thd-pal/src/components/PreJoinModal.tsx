@@ -278,7 +278,11 @@ export function PreJoinModal({
             {/* Mic Policy Badge */}
             <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-sm text-xs font-semibold text-[#0B1221] shadow-sm">
               <MicOff className="w-3.5 h-3.5 text-[#526077]" />
-              {room.mode === 'silent' ? 'Mic locked (Silent Room)' : 'Mic muted on join'}
+              {room.mode === 'silent'
+                ? 'Mic locked (Silent Room)'
+                : room.mode === 'discussion'
+                  ? 'Open mic room (muted on join)'
+                  : 'Mic muted on join'}
             </div>
 
             {cameraEnabled && backgroundBlur && (

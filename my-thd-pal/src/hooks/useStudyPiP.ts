@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TrackReferenceOrPlaceholder } from '@livekit/components-react';
+import type { Track } from 'livekit-client';
 
 interface DocumentPiP {
   window: Window | null;
@@ -13,6 +15,8 @@ interface UseStudyPiPOptions {
   currentGoal: string;
   goalCompleted: boolean;
   gridContainerRef: React.RefObject<HTMLElement | null>;
+  cameraTracks: TrackReferenceOrPlaceholder[];
+  localIdentity: string;
   isCameraEnabled: boolean;
   isScreenShareEnabled: boolean;
   onToggleCamera: () => void | Promise<void>;
@@ -73,11 +77,17 @@ const ICON_SCREEN_SHARE = `<svg width="18" height="18" viewBox="0 0 24 24" fill=
 const ICON_SCREEN_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.5 1-2 1-2"/><path d="M22 15V5a2 2 0 0 0-2-2H9"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m2 2 20 20"/></svg>`;
 const ICON_LEAVE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
 
+interface AttachedEntry {
+  track: Track;
+  el: HTMLVideoElement;
+}
+
 /**
  * Floating always-on-top study pop-out window:
- * - Uses Document Picture-in-Picture (Chrome/Edge) for real interactive controls:
- *   Camera On/Off, Share Screen, and Leave Room right inside the pop-out.
- * - Gracefully falls back to standard Video Picture-in-Picture on other browsers.
+ * - Uses Document Picture-in-Picture (Chrome/Edge) with LiveKit video tracks attached
+ *   directly to real <video> elements inside the always-visible PiP window, so remote
+ *   participants NEVER freeze when you switch away from the main browser tab.
+ * - Falls back to Canvas Video Picture-in-Picture on browsers without Document PiP.
  */
 export function useStudyPiP({
   roomName,
@@ -87,6 +97,8 @@ export function useStudyPiP({
   currentGoal,
   goalCompleted,
   gridContainerRef,
+  cameraTracks,
+  localIdentity,
   isCameraEnabled,
   isScreenShareEnabled,
   onToggleCamera,
@@ -99,10 +111,27 @@ export function useStudyPiP({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
   const intervalRef = useRef<number | null>(null);
-  const controlsRef = useRef<{
+  const attachedTracksRef = useRef<AttachedEntry[]>([]);
+
+  const domRefs = useRef<{
+    stage: HTMLDivElement | null;
+    videoLayer: HTMLDivElement | null;
+    topPill: HTMLDivElement | null;
+    topDot: HTMLSpanElement | null;
+    topText: HTMLSpanElement | null;
+    goalPill: HTMLDivElement | null;
     camBtn: HTMLButtonElement | null;
     screenBtn: HTMLButtonElement | null;
-  }>({ camBtn: null, screenBtn: null });
+  }>({
+    stage: null,
+    videoLayer: null,
+    topPill: null,
+    topDot: null,
+    topText: null,
+    goalPill: null,
+    camBtn: null,
+    screenBtn: null,
+  });
 
   const latestStateRef = useRef({
     roomName,
@@ -125,23 +154,142 @@ export function useStudyPiP({
     handlersRef.current = { onToggleCamera, onToggleScreenShare, onLeaveRoom };
   }, [onToggleCamera, onToggleScreenShare, onLeaveRoom]);
 
-  const syncControlButtons = useCallback(() => {
-    const { camBtn, screenBtn } = controlsRef.current;
-    const { isCameraEnabled: camOn, isScreenShareEnabled: screenOn } = latestStateRef.current;
+  const detachAllPiPTracks = useCallback(() => {
+    for (const { track, el } of attachedTracksRef.current) {
+      try {
+        track.detach(el);
+      } catch {
+        // Ignore if track already ended
+      }
+    }
+    attachedTracksRef.current = [];
+  }, []);
+
+  const syncPiPOverlays = useCallback(() => {
+    const { topDot, topText, goalPill, camBtn, screenBtn } = domRefs.current;
+    const state = latestStateRef.current;
+
+    if (topDot && topText) {
+      topDot.style.background = state.isBreakPhase ? '#34D399' : '#60A5FA';
+      topText.textContent = state.timerText
+        ? `${state.isBreakPhase ? 'Break' : 'Focus'} ${state.timerText}  ·  ${state.participantCount} live`
+        : `${state.roomName}  ·  ${state.participantCount} live`;
+    }
+
+    if (goalPill) {
+      if (state.currentGoal) {
+        goalPill.style.display = 'inline-flex';
+        goalPill.textContent = `${state.goalCompleted ? '✓ ' : '◎ '}${state.currentGoal}`;
+        goalPill.dataset.completed = state.goalCompleted ? 'true' : 'false';
+      } else {
+        goalPill.style.display = 'none';
+      }
+    }
 
     if (camBtn) {
-      camBtn.innerHTML = camOn ? ICON_CAMERA : ICON_CAMERA_OFF;
-      camBtn.title = camOn ? 'Turn camera off' : 'Turn camera on';
-      camBtn.setAttribute('aria-label', camOn ? 'Turn camera off' : 'Turn camera on');
-      camBtn.dataset.active = camOn ? 'true' : 'false';
+      camBtn.innerHTML = state.isCameraEnabled ? ICON_CAMERA : ICON_CAMERA_OFF;
+      camBtn.title = state.isCameraEnabled ? 'Turn camera off' : 'Turn camera on';
+      camBtn.setAttribute(
+        'aria-label',
+        state.isCameraEnabled ? 'Turn camera off' : 'Turn camera on',
+      );
+      camBtn.dataset.active = state.isCameraEnabled ? 'true' : 'false';
     }
+
     if (screenBtn) {
-      screenBtn.innerHTML = screenOn ? ICON_SCREEN_OFF : ICON_SCREEN_SHARE;
-      screenBtn.title = screenOn ? 'Stop screen share' : 'Share screen';
-      screenBtn.setAttribute('aria-label', screenOn ? 'Stop screen share' : 'Share screen');
-      screenBtn.dataset.active = screenOn ? 'true' : 'false';
+      screenBtn.innerHTML = state.isScreenShareEnabled
+        ? ICON_SCREEN_OFF
+        : ICON_SCREEN_SHARE;
+      screenBtn.title = state.isScreenShareEnabled ? 'Stop screen share' : 'Share screen';
+      screenBtn.setAttribute(
+        'aria-label',
+        state.isScreenShareEnabled ? 'Stop screen share' : 'Share screen',
+      );
+      screenBtn.dataset.active = state.isScreenShareEnabled ? 'true' : 'false';
     }
   }, []);
+
+  // Keep Document PiP live <video> elements synced with active LiveKit camera tracks
+  const syncPiPVideos = useCallback(() => {
+    const pipWin = pipWindowRef.current;
+    const videoLayer = domRefs.current.videoLayer;
+    if (!pipWin || pipWin.closed || !videoLayer) return;
+
+    const doc = pipWin.document;
+    detachAllPiPTracks();
+    videoLayer.innerHTML = '';
+
+    const activeRefs = cameraTracks.filter(
+      (ref) => ref.publication && !ref.publication.isMuted && ref.publication.track,
+    );
+
+    const localRef =
+      activeRefs.find((ref) => ref.participant.identity === localIdentity) ?? null;
+    const remoteRefs = activeRefs.filter(
+      (ref) => ref.participant.identity !== localIdentity,
+    );
+
+    const mountVideo = (
+      track: Track,
+      className: string,
+      mirror: boolean,
+    ): HTMLVideoElement => {
+      const el = doc.createElement('video');
+      el.autoplay = true;
+      el.playsInline = true;
+      el.muted = true;
+      el.className = className + (mirror ? ' mirrored' : '');
+      track.attach(el);
+      void el.play().catch(() => {});
+      attachedTracksRef.current.push({ track, el });
+      return el;
+    };
+
+    const state = latestStateRef.current;
+
+    if (remoteRefs.length === 0 && !localRef) {
+      const card = doc.createElement('div');
+      card.className = 'empty-card';
+      const big = doc.createElement('div');
+      big.className = 'empty-timer';
+      big.textContent = state.timerText || 'Quiet Focus';
+      const sub = doc.createElement('div');
+      sub.className = 'empty-sub';
+      sub.textContent = `${state.participantCount} ${
+        state.participantCount === 1 ? 'student' : 'students'
+      } in ${state.roomName}`;
+      card.append(big, sub);
+      videoLayer.appendChild(card);
+      return;
+    }
+
+    if (remoteRefs.length === 0 && localRef?.publication?.track) {
+      // Solo with camera on: centered full-bleed self-view
+      const vid = mountVideo(localRef.publication.track, 'main-video', true);
+      videoLayer.appendChild(vid);
+      return;
+    }
+
+    // 1 or 2+ remote study buddies: full-bleed centered stage (1-up or 2-up split)
+    const stageGrid = doc.createElement('div');
+    stageGrid.className = remoteRefs.length === 1 ? 'remote-single' : 'remote-split';
+    remoteRefs.slice(0, 2).forEach((ref) => {
+      const track = ref.publication?.track;
+      if (!track) return;
+      const vid = mountVideo(track, 'main-video', false);
+      stageGrid.appendChild(vid);
+    });
+    videoLayer.appendChild(stageGrid);
+
+    // Floating Google Meet–style self-view overlay in bottom-right corner
+    if (localRef?.publication?.track) {
+      const selfWrap = doc.createElement('div');
+      selfWrap.className = 'self-overlay';
+      const selfVid = mountVideo(localRef.publication.track, 'self-video', true);
+      selfWrap.appendChild(selfVid);
+      videoLayer.appendChild(selfWrap);
+    }
+  }, [cameraTracks, localIdentity, detachAllPiPTracks]);
 
   useEffect(() => {
     latestStateRef.current = {
@@ -154,7 +302,20 @@ export function useStudyPiP({
       isCameraEnabled,
       isScreenShareEnabled,
     };
-    syncControlButtons();
+    syncPiPOverlays();
+    // Update calm empty-card timer if no cameras are on in Document PiP
+    if (pipWindowRef.current && !pipWindowRef.current.closed && attachedTracksRef.current.length === 0) {
+      const timerEl = pipWindowRef.current.document.querySelector('.empty-timer');
+      if (timerEl) {
+        timerEl.textContent = timerText || 'Quiet Focus';
+      }
+      const subEl = pipWindowRef.current.document.querySelector('.empty-sub');
+      if (subEl) {
+        subEl.textContent = `${participantCount} ${
+          participantCount === 1 ? 'student' : 'students'
+        } in ${roomName}`;
+      }
+    }
   }, [
     roomName,
     timerText,
@@ -164,8 +325,15 @@ export function useStudyPiP({
     goalCompleted,
     isCameraEnabled,
     isScreenShareEnabled,
-    syncControlButtons,
+    syncPiPOverlays,
   ]);
+
+  // Re-sync live attached video tracks whenever anyone joins/leaves/toggles camera while PiP is open
+  useEffect(() => {
+    if (isPiPActive && pipWindowRef.current && !pipWindowRef.current.closed) {
+      syncPiPVideos();
+    }
+  }, [isPiPActive, cameraTracks, syncPiPVideos]);
 
   const isDocPiPSupported = Boolean(getDocumentPiP());
   const isVideoPiPSupported =
@@ -179,17 +347,28 @@ export function useStudyPiP({
       window.clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
+    detachAllPiPTracks();
     if (videoRef.current) {
       const stream = videoRef.current.srcObject as MediaStream | null;
       stream?.getTracks().forEach((t) => t.stop());
       videoRef.current.srcObject = null;
     }
     pipWindowRef.current = null;
-    controlsRef.current = { camBtn: null, screenBtn: null };
+    domRefs.current = {
+      stage: null,
+      videoLayer: null,
+      topPill: null,
+      topDot: null,
+      topText: null,
+      goalPill: null,
+      camBtn: null,
+      screenBtn: null,
+    };
     setIsPiPActive(false);
-  }, []);
+  }, [detachAllPiPTracks]);
 
-  const drawFrame = useCallback(() => {
+  // Legacy Canvas fallback for browsers without Document PiP (Safari / Firefox)
+  const drawLegacyCanvasFrame = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -198,7 +377,6 @@ export function useStudyPiP({
     const { width, height } = canvas;
     const state = latestStateRef.current;
 
-    // Minimal obsidian canvas
     ctx.fillStyle = '#070709';
     ctx.fillRect(0, 0, width, height);
 
@@ -215,11 +393,11 @@ export function useStudyPiP({
     if (remoteVideos.length === 0 && !localVideo) {
       ctx.fillStyle = '#121216';
       ctx.beginPath();
-      ctx.roundRect(14, 14, width - 28, height - 28, 20);
+      ctx.roundRect(14, 14, width - 28, height - 28, 22);
       ctx.fill();
 
       ctx.fillStyle = '#F4F4F5';
-      ctx.font = '800 52px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.font = '800 54px "Plus Jakarta Sans", Inter, sans-serif';
       ctx.textBaseline = 'middle';
       const bigText = state.timerText || 'Quiet Focus';
       const bigW = ctx.measureText(bigText).width;
@@ -231,118 +409,29 @@ export function useStudyPiP({
         state.participantCount === 1 ? 'student' : 'students'
       } in ${state.roomName}`;
       const subW = ctx.measureText(subText).width;
-      ctx.fillText(subText, width / 2 - subW / 2, height / 2 + 30);
+      ctx.fillText(subText, width / 2 - subW / 2, height / 2 + 32);
     } else if (remoteVideos.length === 0 && localVideo) {
       drawCoverVideo(ctx, localVideo, 0, 0, width, height, 0, true);
-    } else if (remoteVideos.length === 1) {
-      drawCoverVideo(ctx, remoteVideos[0], 0, 0, width, height, 0, false);
-
-      if (localVideo) {
-        const pipW = 156;
-        const pipH = 90;
-        const pipX = width - pipW - 14;
-        const pipY = height - pipH - 14;
-
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 4;
-        ctx.fillStyle = '#070709';
-        ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
-        ctx.fill();
-        ctx.restore();
-
-        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 12, true);
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
-        ctx.stroke();
-      }
     } else {
       const visibleRemotes = remoteVideos.slice(0, 2);
-      const gap = 6;
-      const tileW = (width - gap) / 2;
+      const gap = visibleRemotes.length === 2 ? 6 : 0;
+      const tileW = (width - gap) / visibleRemotes.length;
       visibleRemotes.forEach((vid, idx) => {
         drawCoverVideo(ctx, vid, idx * (tileW + gap), 0, tileW, height, 0, false);
       });
-
       if (localVideo) {
-        const pipW = 140;
-        const pipH = 82;
+        const pipW = 152;
+        const pipH = 88;
         const pipX = width - pipW - 14;
         const pipY = height - pipH - 14;
-
         drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 12, true);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
-        ctx.stroke();
       }
-    }
-
-    // Top Floating Smoked-Glass Timer Pill
-    const pillH = 32;
-    const pillY = 12;
-    const topLabel = state.timerText
-      ? `${state.isBreakPhase ? 'Break' : 'Focus'} ${state.timerText}  ·  ${state.participantCount} live`
-      : `${state.roomName}  ·  ${state.participantCount} live`;
-
-    ctx.font = '600 13px Inter, sans-serif';
-    ctx.textBaseline = 'middle';
-    const topTextW = ctx.measureText(topLabel).width;
-    const topPillW = topTextW + 36;
-    const topPillX = 12;
-
-    ctx.fillStyle = 'rgba(10, 10, 13, 0.8)';
-    ctx.beginPath();
-    ctx.roundRect(topPillX, pillY, topPillW, pillH, 999);
-    ctx.fill();
-
-    ctx.fillStyle = state.isBreakPhase ? '#34D399' : '#60A5FA';
-    ctx.beginPath();
-    ctx.arc(topPillX + 15, pillY + pillH / 2, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#F4F4F5';
-    ctx.fillText(topLabel, topPillX + 26, pillY + pillH / 2);
-
-    // Bottom-Left Floating Micro-Goal Pill
-    if (state.currentGoal) {
-      const hasCornerSelfView = remoteVideos.length >= 1 && Boolean(localVideo);
-      const maxGoalPillW = hasCornerSelfView ? width - 190 : width - 24;
-      const prefix = state.goalCompleted ? '✓ ' : '◎ ';
-      let goalStr = `${prefix}${state.currentGoal}`;
-
-      ctx.font = '600 12px Inter, sans-serif';
-      while (ctx.measureText(goalStr).width > maxGoalPillW - 24 && goalStr.length > 8) {
-        goalStr = `${goalStr.slice(0, -2)}…`;
-      }
-
-      const goalPillW = Math.min(maxGoalPillW, ctx.measureText(goalStr).width + 24);
-      const goalPillH = 30;
-      const goalPillX = 12;
-      const goalPillY = height - goalPillH - 12;
-
-      ctx.fillStyle = state.goalCompleted
-        ? 'rgba(16, 185, 129, 0.88)'
-        : 'rgba(10, 10, 13, 0.8)';
-      ctx.beginPath();
-      ctx.roundRect(goalPillX, goalPillY, goalPillW, goalPillH, 999);
-      ctx.fill();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(goalStr, goalPillX + 12, goalPillY + goalPillH / 2);
     }
   }, [gridContainerRef]);
 
   const togglePiP = useCallback(async () => {
     if (!isSupported) return;
 
-    // Close if already open
     if (pipWindowRef.current && !pipWindowRef.current.closed) {
       pipWindowRef.current.close();
       stopLoop();
@@ -360,7 +449,7 @@ export function useStudyPiP({
 
     const docPiP = getDocumentPiP();
 
-    // --- Preferred: Interactive Document Picture-in-Picture (Chrome / Edge) ---
+    // --- Preferred: Freeze-proof Interactive Document Picture-in-Picture (Chrome / Edge) ---
     if (docPiP) {
       try {
         const pipWin = await docPiP.requestWindow({ width: 420, height: 292 });
@@ -387,15 +476,128 @@ export function useStudyPiP({
             min-height: 0;
             position: relative;
             background: #070709;
+            overflow: hidden;
+          }
+          .video-layer {
+            width: 100%;
+            height: 100%;
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
           }
-          canvas {
+          .remote-single {
+            width: 100%;
+            height: 100%;
+          }
+          .remote-split {
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            background: #070709;
+          }
+          .main-video {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
+            background: #0E0E12;
+          }
+          .mirrored {
+            transform: scaleX(-1);
+          }
+          .self-overlay {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            width: 112px;
+            height: 66px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1.5px solid rgba(255, 255, 255, 0.72);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+            background: #121216;
+            z-index: 5;
+          }
+          .self-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+          .empty-card {
+            width: calc(100% - 24px);
+            height: calc(100% - 24px);
+            border-radius: 20px;
+            background: #121216;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            text-align: center;
+            padding: 16px;
+          }
+          .empty-timer {
+            font-size: 36px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
+            color: #F4F4F5;
+          }
+          .empty-sub {
+            font-size: 12px;
+            font-weight: 600;
+            color: #A1A1AA;
+          }
+          .top-pill {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 10;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 11px;
+            border-radius: 999px;
+            background: rgba(10, 10, 13, 0.78);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11.5px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: #F4F4F5;
+          }
+          .top-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            flex-shrink: 0;
+          }
+          .goal-pill {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            z-index: 10;
+            max-width: calc(100% - 140px);
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: rgba(10, 10, 13, 0.78);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11px;
+            font-weight: 600;
+            color: #FFFFFF;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .goal-pill[data-completed="true"] {
+            background: rgba(13, 148, 136, 0.9);
+            border-color: transparent;
           }
           .controls {
             display: flex;
@@ -441,11 +643,20 @@ export function useStudyPiP({
         const stage = doc.createElement('div');
         stage.className = 'stage';
 
-        const canvas = doc.createElement('canvas');
-        canvas.width = 640;
-        canvas.height = 360;
-        canvasRef.current = canvas;
-        stage.appendChild(canvas);
+        const videoLayer = doc.createElement('div');
+        videoLayer.className = 'video-layer';
+
+        const topPill = doc.createElement('div');
+        topPill.className = 'top-pill';
+        const topDot = doc.createElement('span');
+        topDot.className = 'top-dot';
+        const topText = doc.createElement('span');
+        topPill.append(topDot, topText);
+
+        const goalPill = doc.createElement('div');
+        goalPill.className = 'goal-pill';
+
+        stage.append(videoLayer, topPill, goalPill);
 
         const controls = doc.createElement('div');
         controls.className = 'controls';
@@ -476,13 +687,21 @@ export function useStudyPiP({
         controls.append(camBtn, screenBtn, leaveBtn);
         doc.body.append(stage, controls);
 
-        controlsRef.current = { camBtn, screenBtn };
-        syncControlButtons();
+        domRefs.current = {
+          stage,
+          videoLayer,
+          topPill,
+          topDot,
+          topText,
+          goalPill,
+          camBtn,
+          screenBtn,
+        };
+
+        syncPiPOverlays();
+        syncPiPVideos();
 
         pipWin.addEventListener('pagehide', stopLoop);
-
-        drawFrame();
-        intervalRef.current = window.setInterval(drawFrame, 66);
         setIsPiPActive(true);
         return;
       } catch (err) {
@@ -507,19 +726,26 @@ export function useStudyPiP({
         videoRef.current = video;
       }
 
-      drawFrame();
+      drawLegacyCanvasFrame();
       const stream = canvasRef.current.captureStream(15);
       videoRef.current.srcObject = stream;
       await videoRef.current.play();
 
-      intervalRef.current = window.setInterval(drawFrame, 66);
+      intervalRef.current = window.setInterval(drawLegacyCanvasFrame, 66);
       await videoRef.current.requestPictureInPicture();
       setIsPiPActive(true);
     } catch (err) {
       console.error('PiP error:', err);
       stopLoop();
     }
-  }, [isSupported, isVideoPiPSupported, drawFrame, stopLoop, syncControlButtons]);
+  }, [
+    isSupported,
+    isVideoPiPSupported,
+    drawLegacyCanvasFrame,
+    stopLoop,
+    syncPiPOverlays,
+    syncPiPVideos,
+  ]);
 
   useEffect(() => {
     return () => {

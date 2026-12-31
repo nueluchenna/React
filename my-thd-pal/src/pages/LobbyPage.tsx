@@ -5,6 +5,8 @@ import {
   BookOpen,
   Clock,
   Coffee,
+  MessageSquare,
+  Mic,
   MicOff,
   ShieldCheck,
   Users,
@@ -53,6 +55,8 @@ export function LobbyPage() {
       [FIXED_ROOM_SLUGS.SILENT_LIBRARY]: 0,
       [FIXED_ROOM_SLUGS.POMODORO_25]: 1,
       [FIXED_ROOM_SLUGS.POMODORO]: 2,
+      [FIXED_ROOM_SLUGS.BREAKOUT_1]: 3,
+      [FIXED_ROOM_SLUGS.BREAKOUT_2]: 4,
     };
 
     const sortedRooms = [...(roomsRes.data ?? [])].sort((a, b) => {
@@ -144,157 +148,261 @@ export function LobbyPage() {
             ))}
           </div>
         ) : (
-          <section
-            className={`grid grid-cols-1 gap-5 ${
-              rooms.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'
-            }`}
-          >
-            {rooms.map((room) => {
-              const stats = statsByRoomId.get(room.id) ?? {
-                participantCount: 0,
-                courseTags: [],
-                cycleAnchorMs: null,
-              };
-              const isPomodoro = room.mode === 'pomodoro';
-              const hasActiveParticipants = stats.participantCount > 0;
-              const pomoState =
-                isPomodoro && hasActiveParticipants && stats.cycleAnchorMs !== null
-                  ? calculatePomodoroState(
-                      new Date(stats.cycleAnchorMs).toISOString(),
-                      room.focus_minutes,
-                      room.break_minutes,
-                      nowMs,
-                    )
-                  : null;
+          <div className="space-y-10">
+            {/* Focus Rooms (Silent Library & Pomodoro) */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+                  Focus Rooms · Quiet Study
+                </h2>
+              </div>
 
-              return (
-                <article
-                  key={room.id}
-                  className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between gap-6 transition hover:bg-[#EDF1F7]"
-                >
-                  <div className="space-y-4">
-                    {/* Top Row: Mode pill + Live count pill */}
-                    <div className="flex items-center justify-between gap-3">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                          isPomodoro
-                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                            : 'bg-[#F0FDFA] text-[#0F766E]'
-                        }`}
+              <div
+                className={`grid grid-cols-1 gap-5 ${
+                  rooms.filter((r) => r.mode !== 'discussion').length >= 3
+                    ? 'md:grid-cols-3'
+                    : 'md:grid-cols-2'
+                }`}
+              >
+                {rooms
+                  .filter((r) => r.mode !== 'discussion')
+                  .map((room) => {
+                    const stats = statsByRoomId.get(room.id) ?? {
+                      participantCount: 0,
+                      courseTags: [],
+                      cycleAnchorMs: null,
+                    };
+                    const isPomodoro = room.mode === 'pomodoro';
+                    const hasActiveParticipants = stats.participantCount > 0;
+                    const pomoState =
+                      isPomodoro && hasActiveParticipants && stats.cycleAnchorMs !== null
+                        ? calculatePomodoroState(
+                            new Date(stats.cycleAnchorMs).toISOString(),
+                            room.focus_minutes,
+                            room.break_minutes,
+                            nowMs,
+                          )
+                        : null;
+
+                    return (
+                      <article
+                        key={room.id}
+                        className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between gap-6 transition hover:bg-[#EDF1F7]"
                       >
-                        {isPomodoro ? (
-                          <>
-                            <Clock className="w-3.5 h-3.5" />
-                            Synced {room.focus_minutes}/{room.break_minutes}
-                          </>
-                        ) : (
-                          <>
-                            <VolumeX className="w-3.5 h-3.5" />
-                            Quiet Mode
-                          </>
-                        )}
-                      </span>
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                                isPomodoro
+                                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                  : 'bg-[#F0FDFA] text-[#0F766E]'
+                              }`}
+                            >
+                              {isPomodoro ? (
+                                <>
+                                  <Clock className="w-3.5 h-3.5" />
+                                  Synced {room.focus_minutes}/{room.break_minutes}
+                                </>
+                              ) : (
+                                <>
+                                  <VolumeX className="w-3.5 h-3.5" />
+                                  Quiet Mode
+                                </>
+                              )}
+                            </span>
 
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] tabular-nums">
-                        <Users className="w-3.5 h-3.5 text-[#0D9488]" />
-                        {stats.participantCount} live
-                      </span>
-                    </div>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] tabular-nums">
+                              <Users className="w-3.5 h-3.5 text-[#0D9488]" />
+                              {stats.participantCount} live
+                            </span>
+                          </div>
 
-                    {/* Title & Description */}
-                    <div className="space-y-1.5">
-                      <h2 className="text-2xl font-display font-extrabold text-[#0B1221]">
-                        {room.name}
-                      </h2>
-                      <p className="text-sm text-[#526077] leading-relaxed">
-                        {room.description}
-                      </p>
-                    </div>
+                          <div className="space-y-1.5">
+                            <h3 className="text-2xl font-display font-extrabold text-[#0B1221]">
+                              {room.name}
+                            </h3>
+                            <p className="text-sm text-[#526077] leading-relaxed">
+                              {room.description}
+                            </p>
+                          </div>
 
-                    {/* Crisp White Inner Row: Pomodoro Preview OR Silent Rule */}
-                    {isPomodoro ? (
-                      pomoState ? (
-                        <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2 text-xs font-semibold">
-                            {pomoState.phase === 'focus' ? (
-                              <>
-                                <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
-                                <span className="text-[#0B1221]">Focus Block</span>
-                              </>
-                            ) : (
-                              <>
-                                <Coffee className="w-4 h-4 text-[#0D9488]" />
-                                <span className="text-[#0F766E]">
-                                  {room.break_minutes}-min Break
+                          {isPomodoro ? (
+                            pomoState ? (
+                              <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2 text-xs font-semibold">
+                                  {pomoState.phase === 'focus' ? (
+                                    <>
+                                      <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+                                      <span className="text-[#0B1221]">Focus Block</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Coffee className="w-4 h-4 text-[#0D9488]" />
+                                      <span className="text-[#0F766E]">
+                                        {room.break_minutes}-min Break
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                                <span className="font-display font-bold text-sm text-[#0B1221] tabular-nums">
+                                  {pomoState.formattedTime} left
                                 </span>
-                              </>
+                              </div>
+                            ) : (
+                              <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2 text-xs font-medium text-[#526077]">
+                                  <Clock className="w-4 h-4 text-[#7C8BA1] shrink-0" />
+                                  <span>Starts when first student joins</span>
+                                </div>
+                                <span className="font-display font-bold text-sm text-[#526077] tabular-nums">
+                                  {String(room.focus_minutes).padStart(2, '0')}:00
+                                </span>
+                              </div>
+                            )
+                          ) : (
+                            <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-2 text-xs font-medium text-[#526077]">
+                              <MicOff className="w-4 h-4 text-[#7C8BA1] shrink-0" />
+                              <span>Microphones stay disabled — pure library calm.</span>
+                            </div>
+                          )}
+
+                          <div className="space-y-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C8BA1]">
+                              <BookOpen className="w-3 h-3" />
+                              Active Courses
+                            </span>
+                            {stats.courseTags.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {stats.courseTags.slice(0, 5).map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                                {stats.courseTags.length > 5 && (
+                                  <span className="px-3 py-1 rounded-full bg-[#EBF0F5] text-xs font-semibold text-[#526077] tabular-nums">
+                                    +{stats.courseTags.length - 5} more
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-[#7C8BA1]">
+                                No course tags yet — be the first to start a block.
+                              </p>
                             )}
                           </div>
-                          <span className="font-display font-bold text-sm text-[#0B1221] tabular-nums">
-                            {pomoState.formattedTime} left
-                          </span>
                         </div>
-                      ) : (
-                        <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2 text-xs font-medium text-[#526077]">
-                            <Clock className="w-4 h-4 text-[#7C8BA1] shrink-0" />
-                            <span>Starts when first student joins</span>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRoom(room)}
+                          className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
+                        >
+                          Join {room.name}
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </article>
+                    );
+                  })}
+              </div>
+            </section>
+
+            {/* Breakout Rooms (Open Mic & Chat) */}
+            {rooms.some((r) => r.mode === 'discussion') && (
+              <section className="space-y-4">
+                <div className="space-y-1">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
+                    Breakout Rooms · Open Mic &amp; Chat
+                  </h2>
+                  <p className="text-xs text-[#7C8BA1]">
+                    Need to talk through a math proof, debug code, or quiz each other? Hop into a
+                    breakout room.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {rooms
+                    .filter((r) => r.mode === 'discussion')
+                    .map((room) => {
+                      const stats = statsByRoomId.get(room.id) ?? {
+                        participantCount: 0,
+                        courseTags: [],
+                        cycleAnchorMs: null,
+                      };
+
+                      return (
+                        <article
+                          key={room.id}
+                          className="bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between gap-6 transition hover:bg-[#EDF1F7]"
+                        >
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#EFF6FF] text-[#1D4ED8]">
+                                <Mic className="w-3.5 h-3.5" />
+                                Open Mic
+                              </span>
+
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] tabular-nums">
+                                <Users className="w-3.5 h-3.5 text-[#0D9488]" />
+                                {stats.participantCount} live
+                              </span>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <h3 className="text-2xl font-display font-extrabold text-[#0B1221]">
+                                {room.name}
+                              </h3>
+                              <p className="text-sm text-[#526077] leading-relaxed">
+                                {room.description}
+                              </p>
+                            </div>
+
+                            <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-2 text-xs font-medium text-[#526077]">
+                              <MessageSquare className="w-4 h-4 text-[#0D9488] shrink-0" />
+                              <span>Voice &amp; room chat stay unlocked anytime.</span>
+                            </div>
+
+                            <div className="space-y-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C8BA1]">
+                                <BookOpen className="w-3 h-3" />
+                                Active Topics
+                              </span>
+                              {stats.courseTags.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {stats.courseTags.slice(0, 5).map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-[#7C8BA1]">
+                                  Empty right now — start a discussion anytime.
+                                </p>
+                              )}
+                            </div>
                           </div>
-                          <span className="font-display font-bold text-sm text-[#526077] tabular-nums">
-                            {String(room.focus_minutes).padStart(2, '0')}:00
-                          </span>
-                        </div>
-                      )
-                    ) : (
-                      <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-2 text-xs font-medium text-[#526077]">
-                        <MicOff className="w-4 h-4 text-[#7C8BA1] shrink-0" />
-                        <span>Microphones stay disabled — pure library calm.</span>
-                      </div>
-                    )}
 
-                    {/* Active Course Tags */}
-                    <div className="space-y-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7C8BA1]">
-                        <BookOpen className="w-3 h-3" />
-                        Active Courses
-                      </span>
-                      {stats.courseTags.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {stats.courseTags.slice(0, 5).map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                          {stats.courseTags.length > 5 && (
-                            <span className="px-3 py-1 rounded-full bg-[#EBF0F5] text-xs font-semibold text-[#526077] tabular-nums">
-                              +{stats.courseTags.length - 5} more
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-[#7C8BA1]">
-                          No course tags yet — be the first to start a block.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Primary Cobalt Pill CTA */}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedRoom(room)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
-                  >
-                    Join {room.name}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </article>
-              );
-            })}
-          </section>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRoom(room)}
+                            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] text-sm font-semibold transition cursor-pointer"
+                          >
+                            Join {room.name}
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </article>
+                      );
+                    })}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </main>
 

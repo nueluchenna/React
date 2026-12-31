@@ -1,4 +1,4 @@
-export type RoomMode = 'silent' | 'pomodoro';
+export type RoomMode = 'silent' | 'pomodoro' | 'discussion';
 
 export type Profile = {
   id: string;

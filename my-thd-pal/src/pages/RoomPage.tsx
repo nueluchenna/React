@@ -5,8 +5,9 @@ import {
   RoomAudioRenderer,
   useLocalParticipant,
   useParticipants,
+  useTracks,
 } from '@livekit/components-react';
-import type { RoomOptions } from 'livekit-client';
+import { Track, type RoomOptions } from 'livekit-client';
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
   Clock,
   Coffee,
   Loader2,
+  Mic,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -48,7 +50,7 @@ interface LiveKitTokenResponse {
     id: string;
     slug: string;
     name: string;
-    mode: 'silent' | 'pomodoro';
+    mode: 'silent' | 'pomodoro' | 'discussion';
   };
 }
 
@@ -95,6 +97,7 @@ function RoomControlBarWithPiP({
 }: RoomControlBarWithPiPProps) {
   const participants = useParticipants();
   const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+  const cameraTracks = useTracks([Track.Source.Camera], { onlySubscribed: false });
 
   const handlePiPToggleCamera = useCallback(async () => {
     try {
@@ -144,6 +147,8 @@ function RoomControlBarWithPiP({
     currentGoal,
     goalCompleted,
     gridContainerRef,
+    cameraTracks,
+    localIdentity: localParticipant.identity,
     isCameraEnabled,
     isScreenShareEnabled,
     onToggleCamera: handlePiPToggleCamera,
@@ -706,6 +711,12 @@ export function RoomPage() {
                     Silent Mode
                   </span>
                 )}
+                {room.mode === 'discussion' && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] shrink-0">
+                    <Mic className="w-3 h-3" />
+                    Open Mic · Breakout
+                  </span>
+                )}
               </div>
               <p className="hidden md:flex items-center gap-1.5 text-[11px] text-[#526077]">
                 <ShieldCheck className="w-3 h-3 text-[#0D9488]" />
@@ -808,11 +819,11 @@ export function RoomPage() {
 
       <RoomAudioRenderer />
 
-      {room.mode === 'pomodoro' && (
+      {(room.mode === 'pomodoro' || room.mode === 'discussion') && (
         <BreakChatDrawer
           roomId={room.id}
           isOpen={chatOpen}
-          isBreakPhase={Boolean(isBreakPhase)}
+          isBreakPhase={Boolean(isBreakPhase || room.mode === 'discussion')}
           onClose={() => setChatOpen(false)}
           onUnreadIncrement={handleUnreadIncrement}
         />

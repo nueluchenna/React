@@ -80,9 +80,11 @@ export function RoomControlBar({
   const blurSupported = supportsBackgroundProcessors();
 
   const isSilentRoom = roomMode === 'silent';
+  const isDiscussionRoom = roomMode === 'discussion';
   const isPomodoroFocus = roomMode === 'pomodoro' && pomodoroPhase === 'focus';
   const isPomodoroBreak = roomMode === 'pomodoro' && pomodoroPhase === 'break';
   const micLocked = isSilentRoom || isPomodoroFocus;
+  const canChat = isDiscussionRoom || isPomodoroBreak;
 
   const showNotice = (message: string) => {
     setMediaError(null);
@@ -463,12 +465,12 @@ export function RoomControlBar({
             </button>
           )}
 
-          {/* Break Chat Toggle */}
-          {roomMode === 'pomodoro' && (
+          {/* Room / Break Chat Toggle */}
+          {(roomMode === 'pomodoro' || roomMode === 'discussion') && (
             <button
               type="button"
               onClick={() => {
-                if (!isPomodoroBreak) {
+                if (!canChat) {
                   showNotice(
                     `Break chat unlocks automatically during the ${breakMinutes}-min break.`,
                   );
@@ -477,12 +479,14 @@ export function RoomControlBar({
                 onToggleChat();
               }}
               title={
-                isPomodoroBreak
-                  ? 'Open break text chat'
-                  : 'Break chat unlocks during the 10-minute break'
+                isDiscussionRoom
+                  ? 'Open room chat'
+                  : isPomodoroBreak
+                    ? 'Open break text chat'
+                    : `Break chat unlocks during the ${breakMinutes}-minute break`
               }
               className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                !isPomodoroBreak
+                !canChat
                   ? 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077]'
                   : chatOpen
                     ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
@@ -491,9 +495,9 @@ export function RoomControlBar({
             >
               <MessageSquare className="w-4 h-4" />
               <span className="hidden sm:inline">
-                {isPomodoroBreak ? 'Break Chat' : 'Chat Quiet'}
+                {isDiscussionRoom ? 'Room Chat' : isPomodoroBreak ? 'Break Chat' : 'Chat Quiet'}
               </span>
-              {isPomodoroBreak && unreadChatCount > 0 && !chatOpen && (
+              {canChat && unreadChatCount > 0 && !chatOpen && (
                 <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold tabular-nums">
                   {unreadChatCount}
                 </span>
