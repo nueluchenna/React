@@ -51,8 +51,8 @@ export function ScreenShareConfirmModal({
           </p>
           <p className="text-xs text-[#526077] leading-relaxed">
             Tip: Choose a single application window (like VS Code, PDF slides, or Overleaf)
-            instead of your entire screen. Stream is optimized for crisp slides &amp; code (1080p
-            @ 10fps).
+            instead of your entire screen. Stream is optimized for razor-sharp slides &amp; code
+            (1080p @ 15fps).
           </p>
         </div>
 

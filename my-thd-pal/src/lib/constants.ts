@@ -104,7 +104,7 @@ export const FIXED_ROOM_SLUGS = {
  * Bandwidth optimization caps (tuned for self-hosted 20 TB Hetzner VPS + campus Wi-Fi).
  * Webcam: 480p @ 24fps, max 650 kbps (sharper AI background blur edges + smooth motion;
  * LiveKit simulcast + adaptiveStream still scales down small/off-screen tiles automatically).
- * Screen share: 1080p @ 10fps for crisp static slides/code.
+ * Screen share: crisp 1080p @ 15fps, max 3 Mbps with maintain-resolution so code/slides stay sharp.
  */
 export const LIVEKIT_VIDEO_CONSTRAINTS = {
   webcam: {
@@ -116,8 +116,8 @@ export const LIVEKIT_VIDEO_CONSTRAINTS = {
   screenShare: {
     width: 1920,
     height: 1080,
-    frameRate: 10,
-    maxBitrate: 1_500_000,
+    frameRate: 15,
+    maxBitrate: 3_000_000,
   },
 } as const;
 

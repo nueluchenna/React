@@ -544,6 +544,8 @@ export function RoomPage() {
           maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.maxBitrate,
           maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
         },
+        screenShareSimulcastLayers: [],
+        degradationPreference: 'maintain-resolution',
         simulcast: true,
         stopMicTrackOnMute: true,
       },

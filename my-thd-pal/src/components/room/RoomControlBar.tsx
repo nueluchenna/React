@@ -290,6 +290,8 @@ export function RoomControlBar({
           contentHint: 'detail',
         },
         {
+          simulcast: false,
+          degradationPreference: 'maintain-resolution',
           screenShareEncoding: {
             maxBitrate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.maxBitrate,
             maxFramerate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
