@@ -794,7 +794,7 @@ export function RoomPage() {
       {/* Main Responsive Video Grid / Spotlight Area */}
       <main
         ref={gridContainerRef}
-        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-28 flex flex-col"
+        className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 py-4 pb-24 flex flex-col"
       >
         <VideoGrid
           sessionsByUserId={sessionsByUserId}

@@ -30,6 +30,7 @@ export function VideoGrid({
   const participants = useParticipants();
   const { localParticipant } = useLocalParticipant();
   const [spotlightIdentity, setSpotlightIdentity] = useState<string | null>(null);
+  const [showSpotlightSidebar, setShowSpotlightSidebar] = useState(true);
 
   const cameraTracks = useTracks([Track.Source.Camera], { onlySubscribed: false });
   const screenTracks = useTracks([Track.Source.ScreenShare], { onlySubscribed: false });
@@ -88,59 +89,63 @@ export function VideoGrid({
       'Student';
 
     return (
-      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-0">
+      <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col">
           <ScreenShareTile
             trackRef={spotlightTrack}
             presenterName={presenterName}
             isSpotlighted
+            sidebarVisible={showSpotlightSidebar}
+            onToggleSidebar={() => setShowSpotlightSidebar((prev) => !prev)}
             onToggleSpotlight={() => setSpotlightIdentity(null)}
           />
         </div>
 
-        <aside className="lg:w-72 xl:w-80 shrink-0 flex lg:flex-col gap-3 overflow-x-auto lg:overflow-y-auto pb-1 lg:pb-0 lg:max-h-[calc(100vh-11rem)]">
-          {activeScreenTracks
-            .filter((ref) => ref.participant.identity !== spotlightTrack.participant.identity)
-            .map((ref) => {
-              const name =
-                sessionsByUserId[ref.participant.identity]?.profile?.display_name ||
-                ref.participant.name ||
-                'Student';
+        {showSpotlightSidebar && (
+          <aside className="lg:w-60 xl:w-64 shrink-0 flex lg:flex-col gap-3 overflow-x-auto lg:overflow-y-auto pb-1 lg:pb-0 lg:max-h-[calc(100vh-10.5rem)]">
+            {activeScreenTracks
+              .filter((ref) => ref.participant.identity !== spotlightTrack.participant.identity)
+              .map((ref) => {
+                const name =
+                  sessionsByUserId[ref.participant.identity]?.profile?.display_name ||
+                  ref.participant.name ||
+                  'Student';
+                return (
+                  <div
+                    key={`screen-${ref.participant.identity}`}
+                    className="w-56 lg:w-full shrink-0"
+                  >
+                    <ScreenShareTile
+                      trackRef={ref}
+                      presenterName={name}
+                      isSpotlighted={false}
+                      onToggleSpotlight={() => setSpotlightIdentity(ref.participant.identity)}
+                    />
+                  </div>
+                );
+              })}
+
+            {orderedParticipants.map((participant) => {
+              const isLocal = participant.identity === localParticipant.identity;
               return (
-                <div
-                  key={`screen-${ref.participant.identity}`}
-                  className="w-64 lg:w-full shrink-0"
-                >
-                  <ScreenShareTile
-                    trackRef={ref}
-                    presenterName={name}
-                    isSpotlighted={false}
-                    onToggleSpotlight={() => setSpotlightIdentity(ref.participant.identity)}
+                <div key={participant.identity} className="w-56 lg:w-full shrink-0">
+                  <ParticipantTile
+                    participant={participant}
+                    cameraTrackRef={cameraByIdentity.get(participant.identity)}
+                    sessionInfo={sessionsByUserId[participant.identity]}
+                    isLocal={isLocal}
+                    isHiddenLocally={!isLocal && hiddenUserIds.has(participant.identity)}
+                    compact
+                    onToggleHideLocally={onToggleHideUser}
+                    onReportUser={onReportUser}
+                    onToggleLocalGoal={isLocal ? onToggleLocalGoal : undefined}
+                    onEditLocalGoal={isLocal ? onEditLocalGoal : undefined}
                   />
                 </div>
               );
             })}
-
-          {orderedParticipants.map((participant) => {
-            const isLocal = participant.identity === localParticipant.identity;
-            return (
-              <div key={participant.identity} className="w-64 lg:w-full shrink-0">
-                <ParticipantTile
-                  participant={participant}
-                  cameraTrackRef={cameraByIdentity.get(participant.identity)}
-                  sessionInfo={sessionsByUserId[participant.identity]}
-                  isLocal={isLocal}
-                  isHiddenLocally={!isLocal && hiddenUserIds.has(participant.identity)}
-                  compact
-                  onToggleHideLocally={onToggleHideUser}
-                  onReportUser={onReportUser}
-                  onToggleLocalGoal={isLocal ? onToggleLocalGoal : undefined}
-                  onEditLocalGoal={isLocal ? onEditLocalGoal : undefined}
-                />
-              </div>
-            );
-          })}
-        </aside>
+          </aside>
+        )}
       </div>
     );
   }
