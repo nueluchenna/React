@@ -243,7 +243,7 @@ export function useRoomPresenceTrack({
 
     const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL, {
       config: {
-        presence: { key: `${roomId}:${userId}` },
+        presence: { key: userId },
       },
     });
     channelRef.current = channel;

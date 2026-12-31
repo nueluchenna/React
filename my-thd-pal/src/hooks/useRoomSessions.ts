@@ -60,6 +60,7 @@ export function useRoomSessions(roomId: string | null) {
   }, [roomId]);
 
   useEffect(() => {
+    setSessionsByUserId({});
     if (!roomId) return;
 
     void refreshSessions();
