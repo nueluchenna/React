@@ -137,73 +137,99 @@
 }
 
 /* ============================================================================
-   Manni Design System — Deep Navy Dark Mode (html.dark)
-   Preserves exact surface hierarchy, pill geometry, and semantic accents.
+   Ultra-Minimal Obsidian Dark Mode (html.dark)
+   Inspired by Gemini & Linear: true obsidian canvas with a whisper-soft
+   midnight ambient glow, neutral graphite surfaces, hairline borders, and
+   restrained monochrome controls (zero neon pill clutter).
    ============================================================================ */
 html.dark,
 html.dark body {
-  background-color: #0B1221 !important;
-  color: #F8FAFC !important;
+  background-color: #070709 !important;
+  color: #F4F4F5 !important;
   color-scheme: dark;
 }
 
-/* Page canvas & primary white containers */
-html.dark .bg-white {
-  background-color: #0B1221 !important;
+/* Subtle Gemini-style atmospheric midnight glow on full-screen canvases */
+html.dark .min-h-screen.bg-white {
+  background-color: #070709 !important;
+  background-image: radial-gradient(
+    ellipse 75% 50% at 50% 100%,
+    rgba(29, 53, 130, 0.28),
+    transparent 72%
+  ) !important;
+  background-attachment: fixed;
 }
 
-/* Elevated white cards nested inside alabaster (#F4F6F9) sections, dialogs, or modals */
+/* Base white surfaces */
+html.dark .bg-white {
+  background-color: #0E0E12 !important;
+}
+
+/* Elevated cards nested inside surfaces, dialogs, or modals */
 html.dark .bg-\[\#F4F6F9\] .bg-white,
 html.dark .bg-\[\#F0FDFA\] .bg-white,
 html.dark .bg-\[\#EBF0F5\] .bg-white,
 html.dark [role="dialog"] > .bg-white,
 html.dark .shadow-2xl.bg-white {
-  background-color: #182236 !important;
+  background-color: #16161B !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
+/* Translucent smoked-glass headers, dock, and video overlays (fixes bright white goal bar!) */
 html.dark .bg-white\/95 {
-  background-color: rgba(11, 18, 33, 0.92) !important;
+  background-color: rgba(10, 10, 13, 0.84) !important;
+}
+
+html.dark .bg-white\/92 {
+  background-color: rgba(14, 14, 18, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 html.dark .bg-white\/90 {
-  background-color: rgba(19, 28, 46, 0.9) !important;
+  background-color: rgba(14, 14, 18, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Borderless alabaster surfaces & secondary pills */
+html.dark .bg-\[\#F0FDFA\]\/95 {
+  background-color: rgba(13, 36, 34, 0.88) !important;
+  border: 1px solid rgba(45, 212, 191, 0.22);
+}
+
+/* Neutral graphite surfaces & secondary pills */
 html.dark .bg-\[\#F4F6F9\] {
-  background-color: #131C2E !important;
+  background-color: #121216 !important;
 }
 
 html.dark .hover\:bg-\[\#E9EEF5\]:hover,
 html.dark .hover\:bg-\[\#F4F6F9\]:hover {
-  background-color: #1D2A42 !important;
+  background-color: #1C1C22 !important;
 }
 
 html.dark .bg-\[\#EBF0F5\] {
-  background-color: #1C2840 !important;
+  background-color: #18181E !important;
 }
 
 html.dark .hover\:bg-\[\#E1E8F0\]:hover,
 html.dark .hover\:bg-\[\#EBF0F5\]:hover {
-  background-color: #253554 !important;
+  background-color: #24242C !important;
 }
 
 html.dark .hover\:bg-white:hover {
-  background-color: #253554 !important;
+  background-color: #24242C !important;
 }
 
-/* Brand dark ink fills (e.g. brand mark, active dark pills) */
+/* Brand mark & modal backdrops */
 html.dark .bg-\[\#0B1221\] {
-  background-color: #1E2C47 !important;
+  background-color: #1A1A22 !important;
 }
 
 html.dark .bg-\[\#0B1221\]\/40 {
-  background-color: rgba(2, 6, 15, 0.72) !important;
+  background-color: rgba(0, 0, 0, 0.72) !important;
 }
 
-/* Typography & ink tokens */
+/* Crisp neutral ink hierarchy */
 html.dark .text-\[\#0B1221\] {
-  color: #F8FAFC !important;
+  color: #F4F4F5 !important;
 }
 
 html.dark .hover\:text-\[\#0B1221\]:hover {
@@ -211,79 +237,95 @@ html.dark .hover\:text-\[\#0B1221\]:hover {
 }
 
 html.dark .text-\[\#526077\] {
-  color: #94A3B8 !important;
+  color: #A1A1AA !important;
 }
 
 html.dark .text-\[\#7C8BA1\] {
-  color: #64748B !important;
+  color: #71717A !important;
 }
 
 html.dark .placeholder\:text-\[\#7C8BA1\]::placeholder {
-  color: #64748B !important;
+  color: #71717A !important;
 }
 
-/* Hairline dividers & rings */
+/* Whisper-thin neutral borders */
 html.dark .border-\[\#F1F5F9\],
 html.dark .border-\[\#E6EAF0\],
-html.dark .border-\[\#E2E8F0\] {
-  border-color: #1E2B42 !important;
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-\[\#CBD5E1\] {
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html.dark .ring-white {
-  --tw-ring-color: #0B1221 !important;
+  --tw-ring-color: #070709 !important;
 }
 
-/* Semantic soft cobalt */
+/* Restrained active/accent controls — no loud neon teal pills in dark mode */
+html.dark .bg-\[\#0D9488\] {
+  background-color: #F4F4F5 !important;
+  color: #09090B !important;
+}
+
+html.dark .hover\:bg-\[\#0F766E\]:hover {
+  background-color: #FFFFFF !important;
+}
+
+/* Keep small status dots green/teal rather than white */
+html.dark span.rounded-full.bg-\[\#0D9488\] {
+  background-color: #34D399 !important;
+}
+
+/* Restrained soft cobalt */
 html.dark .bg-\[\#EFF6FF\] {
-  background-color: rgba(37, 99, 235, 0.16) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
 }
 
 html.dark .hover\:bg-\[\#DBEAFE\]:hover {
-  background-color: rgba(37, 99, 235, 0.26) !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 html.dark .text-\[\#1D4ED8\] {
-  color: #93C5FD !important;
+  color: #E4E4E7 !important;
 }
 
-/* Semantic soft positive teal (including Break banner) */
+/* Restrained soft teal (Break banner & badges) */
 html.dark .bg-\[\#F0FDFA\] {
-  background-color: rgba(13, 148, 136, 0.14) !important;
+  background-color: rgba(255, 255, 255, 0.05) !important;
 }
 
 html.dark .border-\[\#CCFBF1\] {
-  border-color: rgba(13, 148, 136, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html.dark .text-\[\#0F766E\] {
-  color: #5EEAD4 !important;
+  color: #A7F3D0 !important;
 }
 
-/* Semantic soft amber warning */
+/* Restrained amber warning */
 html.dark .bg-\[\#FEF3C7\] {
-  background-color: rgba(245, 158, 11, 0.16) !important;
+  background-color: rgba(245, 158, 11, 0.14) !important;
 }
 
 html.dark .text-\[\#B45309\] {
   color: #FCD34D !important;
 }
 
-/* Semantic soft danger rose */
+/* Restrained danger rose (Leave button) */
 html.dark .bg-\[\#FEE2E2\] {
-  background-color: rgba(244, 63, 94, 0.16) !important;
+  background-color: rgba(244, 63, 94, 0.14) !important;
 }
 
 html.dark .hover\:bg-\[\#FECDD3\]:hover {
-  background-color: rgba(244, 63, 94, 0.26) !important;
+  background-color: rgba(244, 63, 94, 0.24) !important;
 }
 
 html.dark .text-\[\#BE123C\] {
-  color: #FDA4AF !important;
+  color: #FB7185 !important;
 }
 
-/* Focused white inputs inside modals & alabaster cards */
+/* Focused inputs inside dark modals & cards */
 html.dark input.focus\:bg-white:focus,
 html.dark textarea.focus\:bg-white:focus,
 html.dark select.focus\:bg-white:focus {
-  background-color: #0B1221 !important;
+  background-color: #09090B !important;
 }

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { LiveKitRoom, RoomAudioRenderer, useParticipants } from '@livekit/components-react';
+import {
+  LiveKitRoom,
+  RoomAudioRenderer,
+  useLocalParticipant,
+  useParticipants,
+} from '@livekit/components-react';
 import type { RoomOptions } from 'livekit-client';
 import {
   AlertCircle,
@@ -89,6 +94,48 @@ function RoomControlBarWithPiP({
   onLeave,
 }: RoomControlBarWithPiPProps) {
   const participants = useParticipants();
+  const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+
+  const handlePiPToggleCamera = useCallback(async () => {
+    try {
+      await localParticipant.setCameraEnabled(
+        !isCameraEnabled,
+        !isCameraEnabled
+          ? {
+              ...(videoDeviceId ? { deviceId: videoDeviceId } : {}),
+              resolution: {
+                width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
+                height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
+                frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
+              },
+            }
+          : undefined,
+      );
+    } catch (err) {
+      console.error('PiP camera toggle error:', err);
+    }
+  }, [localParticipant, isCameraEnabled, videoDeviceId]);
+
+  const handlePiPToggleScreenShare = useCallback(async () => {
+    try {
+      await localParticipant.setScreenShareEnabled(
+        !isScreenShareEnabled,
+        !isScreenShareEnabled
+          ? {
+              audio: false,
+              resolution: {
+                width: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.width,
+                height: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.height,
+                frameRate: LIVEKIT_VIDEO_CONSTRAINTS.screenShare.frameRate,
+              },
+            }
+          : undefined,
+      );
+    } catch (err) {
+      console.error('PiP screen share toggle error:', err);
+    }
+  }, [localParticipant, isScreenShareEnabled]);
+
   const { isPiPSupported, isPiPActive, togglePiP } = useStudyPiP({
     roomName: room.name,
     timerText,
@@ -97,6 +144,11 @@ function RoomControlBarWithPiP({
     currentGoal,
     goalCompleted,
     gridContainerRef,
+    isCameraEnabled,
+    isScreenShareEnabled,
+    onToggleCamera: handlePiPToggleCamera,
+    onToggleScreenShare: handlePiPToggleScreenShare,
+    onLeaveRoom: onLeave,
   });
 
   return (

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+interface DocumentPiP {
+  window: Window | null;
+  requestWindow: (options?: { width?: number; height?: number }) => Promise<Window>;
+}
+
 interface UseStudyPiPOptions {
   roomName: string;
   timerText: string | null;
@@ -8,6 +13,11 @@ interface UseStudyPiPOptions {
   currentGoal: string;
   goalCompleted: boolean;
   gridContainerRef: React.RefObject<HTMLElement | null>;
+  isCameraEnabled: boolean;
+  isScreenShareEnabled: boolean;
+  onToggleCamera: () => void | Promise<void>;
+  onToggleScreenShare: () => void | Promise<void>;
+  onLeaveRoom: () => void | Promise<void>;
 }
 
 function drawCoverVideo(
@@ -50,11 +60,18 @@ function drawCoverVideo(
   ctx.restore();
 }
 
+function getDocumentPiP(): DocumentPiP | null {
+  if (typeof window === 'undefined') return null;
+  const api = (window as unknown as { documentPictureInPicture?: DocumentPiP })
+    .documentPictureInPicture;
+  return api ?? null;
+}
+
 /**
- * Google Meet–style floating always-on-top Picture-in-Picture window:
- * - Centered full-bleed stage (remote study buddy when with others, or your own camera when solo)
- * - Sleek rounded self-view overlay in the bottom-right corner when studying with others
- * - Floating translucent glass timer pill (top) and micro-goal pill (bottom-left)
+ * Floating always-on-top study pop-out window:
+ * - Uses Document Picture-in-Picture (Chrome/Edge) for real interactive controls:
+ *   Camera On/Off, Share Screen, and Leave Room right inside the pop-out.
+ * - Gracefully falls back to standard Video Picture-in-Picture on other browsers.
  */
 export function useStudyPiP({
   roomName,
@@ -64,12 +81,23 @@ export function useStudyPiP({
   currentGoal,
   goalCompleted,
   gridContainerRef,
+  isCameraEnabled,
+  isScreenShareEnabled,
+  onToggleCamera,
+  onToggleScreenShare,
+  onLeaveRoom,
 }: UseStudyPiPOptions) {
   const [isPiPActive, setIsPiPActive] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pipWindowRef = useRef<Window | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const controlsRef = useRef<{
+    camBtn: HTMLButtonElement | null;
+    screenBtn: HTMLButtonElement | null;
+  }>({ camBtn: null, screenBtn: null });
+
   const latestStateRef = useRef({
     roomName,
     timerText,
@@ -77,7 +105,33 @@ export function useStudyPiP({
     participantCount,
     currentGoal,
     goalCompleted,
+    isCameraEnabled,
+    isScreenShareEnabled,
   });
+
+  const handlersRef = useRef({
+    onToggleCamera,
+    onToggleScreenShare,
+    onLeaveRoom,
+  });
+
+  useEffect(() => {
+    handlersRef.current = { onToggleCamera, onToggleScreenShare, onLeaveRoom };
+  }, [onToggleCamera, onToggleScreenShare, onLeaveRoom]);
+
+  const syncControlButtons = useCallback(() => {
+    const { camBtn, screenBtn } = controlsRef.current;
+    const { isCameraEnabled: camOn, isScreenShareEnabled: screenOn } = latestStateRef.current;
+
+    if (camBtn) {
+      camBtn.textContent = camOn ? 'Cam On' : 'Cam Off';
+      camBtn.dataset.active = camOn ? 'true' : 'false';
+    }
+    if (screenBtn) {
+      screenBtn.textContent = screenOn ? 'Stop Share' : 'Share Screen';
+      screenBtn.dataset.active = screenOn ? 'true' : 'false';
+    }
+  }, []);
 
   useEffect(() => {
     latestStateRef.current = {
@@ -87,13 +141,28 @@ export function useStudyPiP({
       participantCount,
       currentGoal,
       goalCompleted,
+      isCameraEnabled,
+      isScreenShareEnabled,
     };
-  }, [roomName, timerText, isBreakPhase, participantCount, currentGoal, goalCompleted]);
+    syncControlButtons();
+  }, [
+    roomName,
+    timerText,
+    isBreakPhase,
+    participantCount,
+    currentGoal,
+    goalCompleted,
+    isCameraEnabled,
+    isScreenShareEnabled,
+    syncControlButtons,
+  ]);
 
-  const isSupported =
+  const isDocPiPSupported = Boolean(getDocumentPiP());
+  const isVideoPiPSupported =
     typeof document !== 'undefined' &&
     'pictureInPictureEnabled' in document &&
     Boolean(document.pictureInPictureEnabled);
+  const isSupported = isDocPiPSupported || isVideoPiPSupported;
 
   const stopLoop = useCallback(() => {
     if (intervalRef.current !== null) {
@@ -105,6 +174,8 @@ export function useStudyPiP({
       stream?.getTracks().forEach((t) => t.stop());
       videoRef.current.srcObject = null;
     }
+    pipWindowRef.current = null;
+    controlsRef.current = { camBtn: null, screenBtn: null };
     setIsPiPActive(false);
   }, []);
 
@@ -117,8 +188,8 @@ export function useStudyPiP({
     const { width, height } = canvas;
     const state = latestStateRef.current;
 
-    // Clean deep obsidian base
-    ctx.fillStyle = '#0B1221';
+    // Minimal obsidian canvas
+    ctx.fillStyle = '#070709';
     ctx.fillRect(0, 0, width, height);
 
     const container = gridContainerRef.current;
@@ -131,63 +202,56 @@ export function useStudyPiP({
     const localVideo = allLiveVideos.find((v) => v.dataset.pipRole === 'local') ?? null;
     const remoteVideos = allLiveVideos.filter((v) => v !== localVideo);
 
-    // --- 1. Main Full-Bleed Centered Stage (Google Meet layout) ---
     if (remoteVideos.length === 0 && !localVideo) {
-      // Calm centered timer card when all cameras are off
-      ctx.fillStyle = '#131C31';
+      ctx.fillStyle = '#121216';
       ctx.beginPath();
-      ctx.roundRect(14, 14, width - 28, height - 28, 22);
+      ctx.roundRect(14, 14, width - 28, height - 28, 20);
       ctx.fill();
 
-      ctx.fillStyle = '#F4F6F9';
-      ctx.font = '800 54px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.fillStyle = '#F4F4F5';
+      ctx.font = '800 52px "Plus Jakarta Sans", Inter, sans-serif';
       ctx.textBaseline = 'middle';
       const bigText = state.timerText || 'Quiet Focus';
       const bigW = ctx.measureText(bigText).width;
       ctx.fillText(bigText, width / 2 - bigW / 2, height / 2 - 12);
 
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = '#A1A1AA';
       ctx.font = '600 15px Inter, sans-serif';
       const subText = `${state.participantCount} ${
         state.participantCount === 1 ? 'student' : 'students'
       } in ${state.roomName}`;
       const subW = ctx.measureText(subText).width;
-      ctx.fillText(subText, width / 2 - subW / 2, height / 2 + 32);
+      ctx.fillText(subText, width / 2 - subW / 2, height / 2 + 30);
     } else if (remoteVideos.length === 0 && localVideo) {
-      // Solo with camera on: your own video centered full-bleed
       drawCoverVideo(ctx, localVideo, 0, 0, width, height, 0, true);
     } else if (remoteVideos.length === 1) {
-      // 1 remote buddy: buddy centered full-bleed + your self-view floating in bottom-right corner
       drawCoverVideo(ctx, remoteVideos[0], 0, 0, width, height, 0, false);
 
       if (localVideo) {
-        const pipW = 164;
-        const pipH = 96;
+        const pipW = 156;
+        const pipH = 90;
         const pipX = width - pipW - 14;
         const pipY = height - pipH - 14;
 
-        // Subtle drop shadow behind floating self-view
         ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
         ctx.shadowBlur = 14;
         ctx.shadowOffsetY = 4;
-        ctx.fillStyle = '#0B1221';
+        ctx.fillStyle = '#070709';
         ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
         ctx.fill();
         ctx.restore();
 
-        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 14, true);
+        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 12, true);
 
-        // Crisp subtle border around floating self-view
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
         ctx.stroke();
       }
     } else {
-      // 2+ remote buddies: neat 2-up centered split + floating self-view overlay in bottom-right
       const visibleRemotes = remoteVideos.slice(0, 2);
       const gap = 6;
       const tileW = (width - gap) / 2;
@@ -196,89 +260,84 @@ export function useStudyPiP({
       });
 
       if (localVideo) {
-        const pipW = 148;
-        const pipH = 86;
+        const pipW = 140;
+        const pipH = 82;
         const pipX = width - pipW - 14;
         const pipY = height - pipH - 14;
 
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 4;
-        ctx.fillStyle = '#0B1221';
+        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 12, true);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
-        ctx.fill();
-        ctx.restore();
-
-        drawCoverVideo(ctx, localVideo, pipX, pipY, pipW, pipH, 14, true);
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(pipX, pipY, pipW, pipH, 14);
+        ctx.roundRect(pipX, pipY, pipW, pipH, 12);
         ctx.stroke();
       }
     }
 
-    // --- 2. Top Floating Glass Timer & Live Pill (Overlay) ---
-    const pillH = 34;
-    const pillY = 14;
+    // Top Floating Smoked-Glass Timer Pill
+    const pillH = 32;
+    const pillY = 12;
     const topLabel = state.timerText
       ? `${state.isBreakPhase ? 'Break' : 'Focus'} ${state.timerText}  ·  ${state.participantCount} live`
       : `${state.roomName}  ·  ${state.participantCount} live`;
 
-    ctx.font = '700 13px Inter, sans-serif';
+    ctx.font = '600 13px Inter, sans-serif';
     ctx.textBaseline = 'middle';
     const topTextW = ctx.measureText(topLabel).width;
-    const topPillW = topTextW + 38;
-    const topPillX = 14;
+    const topPillW = topTextW + 36;
+    const topPillX = 12;
 
-    ctx.fillStyle = 'rgba(11, 18, 33, 0.78)';
+    ctx.fillStyle = 'rgba(10, 10, 13, 0.8)';
     ctx.beginPath();
     ctx.roundRect(topPillX, pillY, topPillW, pillH, 999);
     ctx.fill();
 
-    // Live dot
-    ctx.fillStyle = state.isBreakPhase ? '#0D9488' : '#2563EB';
+    ctx.fillStyle = state.isBreakPhase ? '#34D399' : '#60A5FA';
     ctx.beginPath();
-    ctx.arc(topPillX + 16, pillY + pillH / 2, 4.5, 0, Math.PI * 2);
+    ctx.arc(topPillX + 15, pillY + pillH / 2, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(topLabel, topPillX + 27, pillY + pillH / 2);
+    ctx.fillStyle = '#F4F4F5';
+    ctx.fillText(topLabel, topPillX + 26, pillY + pillH / 2);
 
-    // --- 3. Bottom-Left Floating Micro-Goal Pill (Overlay) ---
+    // Bottom-Left Floating Micro-Goal Pill
     if (state.currentGoal) {
       const hasCornerSelfView = remoteVideos.length >= 1 && Boolean(localVideo);
-      const maxGoalPillW = hasCornerSelfView ? width - 200 : width - 28;
+      const maxGoalPillW = hasCornerSelfView ? width - 190 : width - 24;
       const prefix = state.goalCompleted ? '✓ ' : '◎ ';
       let goalStr = `${prefix}${state.currentGoal}`;
 
       ctx.font = '600 12px Inter, sans-serif';
-      while (ctx.measureText(goalStr).width > maxGoalPillW - 26 && goalStr.length > 8) {
+      while (ctx.measureText(goalStr).width > maxGoalPillW - 24 && goalStr.length > 8) {
         goalStr = `${goalStr.slice(0, -2)}…`;
       }
 
-      const goalPillW = Math.min(maxGoalPillW, ctx.measureText(goalStr).width + 26);
-      const goalPillH = 32;
-      const goalPillX = 14;
-      const goalPillY = height - goalPillH - 14;
+      const goalPillW = Math.min(maxGoalPillW, ctx.measureText(goalStr).width + 24);
+      const goalPillH = 30;
+      const goalPillX = 12;
+      const goalPillY = height - goalPillH - 12;
 
       ctx.fillStyle = state.goalCompleted
-        ? 'rgba(13, 148, 136, 0.92)'
-        : 'rgba(11, 18, 33, 0.78)';
+        ? 'rgba(16, 185, 129, 0.88)'
+        : 'rgba(10, 10, 13, 0.8)';
       ctx.beginPath();
       ctx.roundRect(goalPillX, goalPillY, goalPillW, goalPillH, 999);
       ctx.fill();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(goalStr, goalPillX + 13, goalPillY + goalPillH / 2);
+      ctx.fillText(goalStr, goalPillX + 12, goalPillY + goalPillH / 2);
     }
   }, [gridContainerRef]);
 
   const togglePiP = useCallback(async () => {
     if (!isSupported) return;
+
+    // Close if already open
+    if (pipWindowRef.current && !pipWindowRef.current.closed) {
+      pipWindowRef.current.close();
+      stopLoop();
+      return;
+    }
 
     if (document.pictureInPictureElement) {
       try {
@@ -289,13 +348,140 @@ export function useStudyPiP({
       return;
     }
 
-    try {
-      if (!canvasRef.current) {
-        const canvas = document.createElement('canvas');
+    const docPiP = getDocumentPiP();
+
+    // --- Preferred: Interactive Document Picture-in-Picture (Chrome / Edge) ---
+    if (docPiP) {
+      try {
+        const pipWin = await docPiP.requestWindow({ width: 420, height: 292 });
+        pipWindowRef.current = pipWin;
+
+        const doc = pipWin.document;
+        doc.title = `${latestStateRef.current.roomName} · Study Pop-Out`;
+
+        const style = doc.createElement('style');
+        style.textContent = `
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          body {
+            background: #070709;
+            color: #F4F4F5;
+            font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+          }
+          .stage {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            background: #070709;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+          .controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 12px;
+            background: #0E0E12;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+          }
+          button {
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            background: #18181E;
+            color: #F4F4F5;
+            font: 600 12px/1 Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+            padding: 8px 13px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+          }
+          button:hover { background: #24242C; }
+          button[data-active="true"] {
+            background: #F4F4F5;
+            color: #09090B;
+            border-color: transparent;
+          }
+          button.leave {
+            background: rgba(244, 63, 94, 0.16);
+            color: #FB7185;
+            border-color: rgba(244, 63, 94, 0.24);
+          }
+          button.leave:hover {
+            background: rgba(244, 63, 94, 0.28);
+          }
+        `;
+        doc.head.appendChild(style);
+
+        const stage = doc.createElement('div');
+        stage.className = 'stage';
+
+        const canvas = doc.createElement('canvas');
         canvas.width = 640;
         canvas.height = 360;
         canvasRef.current = canvas;
+        stage.appendChild(canvas);
+
+        const controls = doc.createElement('div');
+        controls.className = 'controls';
+
+        const camBtn = doc.createElement('button');
+        camBtn.type = 'button';
+        camBtn.addEventListener('click', () => {
+          void handlersRef.current.onToggleCamera();
+        });
+
+        const screenBtn = doc.createElement('button');
+        screenBtn.type = 'button';
+        screenBtn.addEventListener('click', () => {
+          void handlersRef.current.onToggleScreenShare();
+        });
+
+        const leaveBtn = doc.createElement('button');
+        leaveBtn.type = 'button';
+        leaveBtn.className = 'leave';
+        leaveBtn.textContent = 'Leave';
+        leaveBtn.addEventListener('click', () => {
+          pipWin.close();
+          void handlersRef.current.onLeaveRoom();
+        });
+
+        controls.append(camBtn, screenBtn, leaveBtn);
+        doc.body.append(stage, controls);
+
+        controlsRef.current = { camBtn, screenBtn };
+        syncControlButtons();
+
+        pipWin.addEventListener('pagehide', stopLoop);
+
+        drawFrame();
+        intervalRef.current = window.setInterval(drawFrame, 66);
+        setIsPiPActive(true);
+        return;
+      } catch (err) {
+        console.error('Document PiP error, falling back to Video PiP:', err);
+        stopLoop();
       }
+    }
+
+    // --- Fallback: Legacy Video Picture-in-Picture ---
+    if (!isVideoPiPSupported) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 360;
+      canvasRef.current = canvas;
 
       if (!videoRef.current) {
         const video = document.createElement('video');
@@ -317,10 +503,13 @@ export function useStudyPiP({
       console.error('PiP error:', err);
       stopLoop();
     }
-  }, [isSupported, drawFrame, stopLoop]);
+  }, [isSupported, isVideoPiPSupported, drawFrame, stopLoop, syncControlButtons]);
 
   useEffect(() => {
     return () => {
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.close();
+      }
       if (
         document.pictureInPictureElement &&
         document.pictureInPictureElement === videoRef.current

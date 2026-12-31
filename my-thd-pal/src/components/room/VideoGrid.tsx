@@ -148,15 +148,15 @@ export function VideoGrid({
   const totalTiles = orderedParticipants.length + activeScreenTracks.length;
   const gridColsClass =
     totalTiles <= 1
-      ? 'grid-cols-1 max-w-2xl mx-auto w-full'
+      ? 'grid-cols-1 max-w-3xl mx-auto w-full my-auto'
       : totalTiles === 2
-        ? 'grid-cols-1 md:grid-cols-2 max-w-5xl mx-auto w-full'
+        ? 'grid-cols-1 md:grid-cols-2 max-w-5xl mx-auto w-full my-auto'
         : totalTiles <= 4
           ? 'grid-cols-1 sm:grid-cols-2'
           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
   return (
-    <div className={`grid gap-4 items-start ${gridColsClass}`}>
+    <div className={`grid gap-4 items-center ${gridColsClass}`}>
       {activeScreenTracks.map((ref) => {
         const presenterName =
           sessionsByUserId[ref.participant.identity]?.profile?.display_name ||
