@@ -1,4 +1,4 @@
-# Manni UX Guidelines & HCI Rating Scale
+# Workspace UX Guidelines & HCI Rating Scale
 
 > **Single Source of Truth for Interaction Design, Behavior & UX Writing** across all projects in this workspace.
 > Companion to `DESIGN_SYSTEM.md`: `DESIGN_SYSTEM.md` defines **how apps look**; `UX_GUIDELINES.md` defines **how apps behave, feel, and speak**.
