@@ -125,11 +125,16 @@ export function LegalPage({ variant }: LegalPageProps) {
                     4. Live-Video, Audio &amp; Bildschirmfreigabe:
                   </strong>{' '}
                   Kamera-, Mikrofon- und Bildschirmübertragungen erfolgen ausschließlich in
-                  Echtzeit über WebRTC (LiveKit) und werden{' '}
+                  Echtzeit über unseren selbst gehosteten WebRTC-Server (LiveKit) bei der{' '}
+                  <strong className="text-[#0B1221]">
+                    Hetzner Online GmbH in Nürnberg, Deutschland
+                  </strong>{' '}
+                  und werden{' '}
                   <strong className="text-[#0B1221]">
                     zu keinem Zeitpunkt aufgezeichnet oder gespeichert
                   </strong>
-                  .
+                  . Schriftarten (Inter &amp; Plus Jakarta Sans) werden lokal eingebunden — es
+                  erfolgt keine Verbindung zu Google Fonts.
                 </p>
 
                 <div className="space-y-2">
@@ -140,14 +145,16 @@ export function LegalPage({ variant }: LegalPageProps) {
                   </p>
                   <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">
                     <li>
+                      <strong className="text-[#0B1221]">
+                        Hetzner Online GmbH (Deutschland, Standort Nürnberg)
+                      </strong>{' '}
+                      — Selbst gehostete Echtzeit-Weiterleitung (LiveKit SFU) von Video-,
+                      Audio- und Bildschirm-Streams innerhalb Deutschlands (keine Speicherung).
+                    </li>
+                    <li>
                       <strong className="text-[#0B1221]">Supabase Inc.</strong> —
                       Authentifizierung, PostgreSQL-Datenbank (Profile, Sessions, Reports),
                       Realtime-Kanäle und Edge Functions.
-                    </li>
-                    <li>
-                      <strong className="text-[#0B1221]">LiveKit Inc.</strong> —
-                      Echtzeit-Weiterleitung von Video-, Audio- und Bildschirm-Streams (keine
-                      Speicherung).
                     </li>
                     <li>
                       <strong className="text-[#0B1221]">Brevo (Sendinblue SAS, EU)</strong> —
@@ -162,7 +169,17 @@ export function LegalPage({ variant }: LegalPageProps) {
                 </div>
 
                 <p>
-                  <strong className="text-[#0B1221]">6. Ihre Rechte (Art. 15–17 DSGVO):</strong>{' '}
+                  <strong className="text-[#0B1221]">
+                    6. Verhaltensregeln &amp; Schutz der Privatsphäre:
+                  </strong>{' '}
+                  Das Aufzeichnen, Abfilmen oder Erstellen von Screenshots anderer Studierender
+                  (§ 201a StGB / KunstUrhG) sowie das Teilen urheberrechtlich geschützter
+                  Prüfungsunterlagen oder unangemessener Inhalte ist streng untersagt und führt
+                  zur sofortigen Kontosperrung.
+                </p>
+
+                <p>
+                  <strong className="text-[#0B1221]">7. Ihre Rechte (Art. 15–17 DSGVO):</strong>{' '}
                   Sie haben jederzeit das Recht auf Auskunft, Berichtigung sowie vollständige
                   Löschung Ihres Kontos und aller gespeicherten Profildaten. Schreiben Sie dazu
                   einfach eine kurze E-Mail an{' '}

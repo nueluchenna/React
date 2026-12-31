@@ -10,6 +10,8 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/plus-jakarta-sans": "^6.0.2",
     "@livekit/components-react": "^2.9.9",
     "@livekit/track-processors": "^0.9.1",
     "@supabase/supabase-js": "^2.49.4",
