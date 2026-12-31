@@ -67,6 +67,12 @@ function getDocumentPiP(): DocumentPiP | null {
   return api ?? null;
 }
 
+const ICON_CAMERA = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>`;
+const ICON_CAMERA_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></svg>`;
+const ICON_SCREEN_SHARE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 10 3-3 3 3"/><path d="M12 13V7"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>`;
+const ICON_SCREEN_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.5 1-2 1-2"/><path d="M22 15V5a2 2 0 0 0-2-2H9"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m2 2 20 20"/></svg>`;
+const ICON_LEAVE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
+
 /**
  * Floating always-on-top study pop-out window:
  * - Uses Document Picture-in-Picture (Chrome/Edge) for real interactive controls:
@@ -124,11 +130,15 @@ export function useStudyPiP({
     const { isCameraEnabled: camOn, isScreenShareEnabled: screenOn } = latestStateRef.current;
 
     if (camBtn) {
-      camBtn.textContent = camOn ? 'Cam On' : 'Cam Off';
+      camBtn.innerHTML = camOn ? ICON_CAMERA : ICON_CAMERA_OFF;
+      camBtn.title = camOn ? 'Turn camera off' : 'Turn camera on';
+      camBtn.setAttribute('aria-label', camOn ? 'Turn camera off' : 'Turn camera on');
       camBtn.dataset.active = camOn ? 'true' : 'false';
     }
     if (screenBtn) {
-      screenBtn.textContent = screenOn ? 'Stop Share' : 'Share Screen';
+      screenBtn.innerHTML = screenOn ? ICON_SCREEN_OFF : ICON_SCREEN_SHARE;
+      screenBtn.title = screenOn ? 'Stop screen share' : 'Share screen';
+      screenBtn.setAttribute('aria-label', screenOn ? 'Stop screen share' : 'Share screen');
       screenBtn.dataset.active = screenOn ? 'true' : 'false';
     }
   }, []);
@@ -391,23 +401,27 @@ export function useStudyPiP({
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 12px;
             padding: 10px 12px;
             background: #0E0E12;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
           }
           button {
             appearance: none;
+            width: 40px;
+            height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             border: 1px solid rgba(255, 255, 255, 0.09);
             background: #18181E;
             color: #F4F4F5;
-            font: 600 12px/1 Inter, -apple-system, BlinkMacSystemFont, sans-serif;
-            padding: 8px 13px;
             border-radius: 999px;
             cursor: pointer;
-            transition: background 0.15s ease, color 0.15s ease;
+            transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
           }
           button:hover { background: #24242C; }
+          button:active { transform: scale(0.95); }
           button[data-active="true"] {
             background: #F4F4F5;
             color: #09090B;
@@ -451,7 +465,9 @@ export function useStudyPiP({
         const leaveBtn = doc.createElement('button');
         leaveBtn.type = 'button';
         leaveBtn.className = 'leave';
-        leaveBtn.textContent = 'Leave';
+        leaveBtn.innerHTML = ICON_LEAVE;
+        leaveBtn.title = 'Leave study room';
+        leaveBtn.setAttribute('aria-label', 'Leave study room');
         leaveBtn.addEventListener('click', () => {
           pipWin.close();
           void handlersRef.current.onLeaveRoom();
