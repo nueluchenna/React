@@ -92,6 +92,10 @@ interface RoomControlBarWithPiPProps {
   currentGoal: string;
   goalCompleted: boolean;
   gridContainerRef: React.RefObject<HTMLElement | null>;
+  pipControllerRef: React.MutableRefObject<{
+    openPiP: () => Promise<boolean>;
+    isSupported: boolean;
+  } | null>;
   onToggleBlur: () => void;
   onToggleChat: () => void;
   onLeave: () => void;
@@ -108,6 +112,7 @@ function RoomControlBarWithPiP({
   currentGoal,
   goalCompleted,
   gridContainerRef,
+  pipControllerRef,
   onToggleBlur,
   onToggleChat,
   onLeave,
@@ -156,7 +161,7 @@ function RoomControlBarWithPiP({
     }
   }, [localParticipant, isScreenShareEnabled]);
 
-  const { isPiPSupported, isPiPActive, togglePiP } = useStudyPiP({
+  const { isPiPSupported, isPiPActive, togglePiP, openPiP } = useStudyPiP({
     roomName: room.name,
     timerText,
     isBreakPhase: pomodoroPhase === 'break',
@@ -172,6 +177,13 @@ function RoomControlBarWithPiP({
     onToggleScreenShare: handlePiPToggleScreenShare,
     onLeaveRoom: onLeave,
   });
+
+  useEffect(() => {
+    pipControllerRef.current = { openPiP, isSupported: isPiPSupported };
+    return () => {
+      pipControllerRef.current = null;
+    };
+  }, [pipControllerRef, openPiP, isPiPSupported]);
 
   return (
     <RoomControlBar
@@ -228,6 +240,10 @@ export function RoomPage() {
   const prevPhaseRef = useRef<PomodoroPhase | null>(null);
   const gridContainerRef = useRef<HTMLElement | null>(null);
   const breakoutMenuRef = useRef<HTMLDivElement | null>(null);
+  const pipControllerRef = useRef<{
+    openPiP: () => Promise<boolean>;
+    isSupported: boolean;
+  } | null>(null);
 
   const { sessionsByUserId, refreshSessions } = useRoomSessions(room?.id ?? null);
 
@@ -480,6 +496,14 @@ export function RoomPage() {
     clearPreJoinConfig();
     navigate('/');
   }, [closeActiveSession, clearPreJoinConfig, navigate]);
+
+  const handleHeaderBack = useCallback(async () => {
+    if (room?.mode === 'pomodoro' && pipControllerRef.current?.isSupported) {
+      const opened = await pipControllerRef.current.openPiP();
+      if (opened) return;
+    }
+    await handleLeaveRoom();
+  }, [room?.mode, handleLeaveRoom]);
 
   const handleSwitchRoom = useCallback(
     async (targetSlug: string, options?: { saveReturnToCurrent?: boolean }) => {
@@ -785,8 +809,17 @@ export function RoomPage() {
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => void handleLeaveRoom()}
-              aria-label="Leave room and return to lobby"
+              onClick={() => void handleHeaderBack()}
+              title={
+                room.mode === 'pomodoro'
+                  ? 'Pop out into Picture-in-Picture (stay in room)'
+                  : 'Leave room and return to lobby'
+              }
+              aria-label={
+                room.mode === 'pomodoro'
+                  ? 'Pop out into Picture-in-Picture and stay in room'
+                  : 'Leave room and return to lobby'
+              }
               className="w-9 h-9 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -1103,6 +1136,7 @@ export function RoomPage() {
         currentGoal={localSession?.current_goal ?? activeConfig.goal}
         goalCompleted={localSession?.goal_completed ?? false}
         gridContainerRef={gridContainerRef}
+        pipControllerRef={pipControllerRef}
         onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
         onToggleChat={handleToggleChat}
         onLeave={() => void handleLeaveRoom()}

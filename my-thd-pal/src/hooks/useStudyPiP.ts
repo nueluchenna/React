@@ -747,6 +747,19 @@ export function useStudyPiP({
     syncPiPVideos,
   ]);
 
+  const openPiP = useCallback(async () => {
+    if (!isSupported) return false;
+    if (pipWindowRef.current && !pipWindowRef.current.closed) {
+      pipWindowRef.current.focus();
+      return true;
+    }
+    if (document.pictureInPictureElement) {
+      return true;
+    }
+    await togglePiP();
+    return true;
+  }, [isSupported, togglePiP]);
+
   useEffect(() => {
     return () => {
       if (pipWindowRef.current && !pipWindowRef.current.closed) {
@@ -762,5 +775,5 @@ export function useStudyPiP({
     };
   }, [stopLoop]);
 
-  return { isPiPSupported: isSupported, isPiPActive, togglePiP };
+  return { isPiPSupported: isSupported, isPiPActive, togglePiP, openPiP };
 }
