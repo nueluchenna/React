@@ -114,10 +114,11 @@ export function LobbyPage() {
               TH Deggendorf Live Study Rooms
             </p>
             <h1 className="text-3xl sm:text-4xl font-display font-extrabold tracking-tight text-[#0B1221]">
-              Pick a room, set 1 goal, and focus together.
+              Pick a room, set one goal, and focus together.
             </h1>
             <p className="text-sm sm:text-base text-[#526077]">
-              Focused rooms keep campus body-doubling lively and calm.
+              Study quietly with an accountability partner, or hop into a Breakout Room when you
+              want to talk.
             </p>
           </div>
 
@@ -262,7 +263,7 @@ export function LobbyPage() {
                           ) : (
                             <div className="bg-white rounded-2xl px-4 py-3.5 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-2 text-xs font-medium text-[#526077]">
                               <MicOff className="w-4 h-4 text-[#7C8BA1] shrink-0" />
-                              <span>Microphones stay disabled — pure library calm.</span>
+                              <span>Mics stay off — quiet like the campus library.</span>
                             </div>
                           )}
 
@@ -317,8 +318,8 @@ export function LobbyPage() {
                     Breakout Rooms · Open Mic &amp; Chat
                   </h2>
                   <p className="text-xs text-[#7C8BA1]">
-                    Need to talk through a math proof, debug code, or quiz each other? Hop into a
-                    breakout room.
+                    Need to explain a problem, debug code, or quiz each other? Hop into a
+                    Breakout Room.
                   </p>
                 </div>
 

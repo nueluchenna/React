@@ -75,8 +75,8 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
             </h2>
             <p className="text-sm text-[#526077]">
               {isFirstTime
-                ? 'Choose how fellow TH Deggendorf students see you in study rooms.'
-                : 'Your display name and degree badge appear subtly on your study tile.'}
+                ? 'Pick the name and degree other THD students will see on your study card.'
+                : 'Your name and degree badge show up on your tile in study rooms.'}
             </p>
           </div>
 
@@ -162,7 +162,7 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
                     {defaultCameraOn ? 'Camera ON by default' : 'Camera OFF by default'}
                   </p>
                   <p className="text-xs text-[#526077]">
-                    You can always toggle it in the pre-join check.
+                    You can always switch it before or during a session.
                   </p>
                 </div>
               </div>

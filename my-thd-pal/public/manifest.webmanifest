@@ -1,7 +1,7 @@
 {
   "name": "THD StudyRoom",
   "short_name": "THD Study",
-  "description": "Calm virtual body-doubling study rooms for Technische Hochschule Deggendorf students.",
+  "description": "Online study rooms and focus buddies for TH Deggendorf students.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

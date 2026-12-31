@@ -174,7 +174,7 @@ export function LoginPage() {
                 THD StudyRoom
               </h1>
               <p className="text-sm text-[#526077]">
-                Calm virtual body-doubling exclusively for THD students.
+                Your quiet focus buddy space for TH Deggendorf students.
               </p>
             </div>
           </div>
@@ -193,7 +193,7 @@ export function LoginPage() {
           <div className="bg-[#F4F6F9] rounded-3xl p-6 sm:p-7 space-y-5">
             <div className="rounded-2xl bg-[#F0FDFA] px-4 py-3 text-xs font-medium text-[#0F766E] leading-relaxed">
               <strong className="font-semibold">One-time student check:</strong> No password
-              needed — verify your THD email once and this device stays signed in automatically.
+              needed. Verify your THD email once and this device stays signed in.
             </div>
 
             {step === 'email' ? (
@@ -228,7 +228,7 @@ export function LoginPage() {
                   <p className="text-xs text-[#526077]">
                     Just type your name —{' '}
                     <span className="text-[#0B1221] font-semibold">{THD_EMAIL_DOMAIN}</span>{' '}
-                    is added automatically. You only verify once.
+                    is added for you. You only verify once.
                   </p>
                 </div>
 

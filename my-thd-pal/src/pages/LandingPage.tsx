@@ -20,50 +20,50 @@ const FEATURES = [
   {
     icon: Lock,
     title: 'THD students only',
-    text: 'Verified exclusively with your @stud.th-deg.de email. No strangers, no random internet rooms.',
+    text: 'Sign in with your @stud.th-deg.de email. No strangers — just students from TH Deggendorf.',
   },
   {
     icon: VolumeX,
-    title: 'Silent Library & Pomodoro 50/10',
-    text: 'Two focused rooms so you never land in an empty room — choose continuous silence or synced 50/10 blocks.',
+    title: 'Focus & Breakout Rooms',
+    text: 'Choose Silent Library, Pomodoro 25/5, or 50/10 to stay on track — or hop into a Breakout Room when you need to talk.',
   },
   {
     icon: Target,
-    title: '1 micro-goal per block',
-    text: 'Write down one concrete task before joining and check it off when done. Simple accountability without clutter.',
+    title: 'One goal per session',
+    text: 'Write down one clear task before joining and check it off when you finish. Simple accountability that actually works.',
   },
   {
     icon: MonitorUp,
-    title: 'Optional cam or screen share',
-    text: 'Keep your camera off, turn on 360p low-bandwidth video, or share your slides/code in spotlight mode.',
+    title: 'Optional cam & screen share',
+    text: 'Keep your camera off, use live background blur, or share your slides and code in clear HD.',
   },
   {
     icon: ShieldCheck,
-    title: 'Zero recordings, ever',
-    text: 'Live streams only. Video, audio, and break-chat messages are never recorded or stored.',
+    title: 'Never recorded',
+    text: 'Live streams only. Video, audio, and chat messages are never recorded or saved.',
   },
   {
     icon: Users,
-    title: 'See who is studying your course',
-    text: 'Tag your exam or module (Mathe 2, Thermodynamik, Stats...) and focus alongside people grinding the same sheet.',
+    title: 'Study with classmates',
+    text: 'Tag your subject or exam (Mathe 2, Stats, Algorithms...) and find a focus buddy working on the same course.',
   },
 ];
 
 const STEPS = [
   {
     n: '1',
-    title: 'One-time @stud.th-deg.de check',
-    text: 'Verify once with a quick link or code — no password, and your browser keeps you signed in automatically.',
+    title: 'One-time student check',
+    text: 'Verify your @stud.th-deg.de email once with a quick code or link. No password needed, and your browser keeps you signed in.',
   },
   {
     n: '2',
     title: 'Pick a room & 1 goal',
-    text: 'Choose Silent Library, Pomodoro 25/5, or 50/10 and set one task for the block.',
+    text: 'Choose Silent Library, Pomodoro 25/5, or 50/10 and write down one task you want to finish.',
   },
   {
     n: '3',
-    title: 'Lock in together',
-    text: 'Cameras optional, mics quiet during focus, and a breather with optional chat on breaks.',
+    title: 'Focus together',
+    text: 'Cameras are optional, mics stay quiet during focus, and you can chat on breaks or hop into a Breakout Room.',
   },
 ];
 
@@ -100,19 +100,19 @@ export function LandingPage() {
         <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-14 sm:pt-24 pb-16 sm:pb-20 text-center space-y-7">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488]" />
-            <span>Exclusively for TH Deggendorf (@stud.th-deg.de)</span>
+            <span>Only for TH Deggendorf (@stud.th-deg.de)</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-display font-extrabold tracking-tight leading-[1.06] text-[#0B1221]">
             Stop procrastinating alone.
             <br />
-            <span className="text-[#2563EB]">Study live with THD students.</span>
+            <span className="text-[#2563EB]">Study live with a THD focus buddy.</span>
           </h1>
 
           <p className="text-base sm:text-lg text-[#526077] max-w-xl mx-auto leading-relaxed">
-            Calm virtual body-doubling rooms for Technische Hochschule Deggendorf. Join
-            Silent Library or Pomodoro 50/10, set 1 micro-goal, and actually finish your
-            sheet.
+            Quiet online study rooms for TH Deggendorf students. Join Silent Library or a
+            Pomodoro room, set one clear goal, and finish your work with an accountability
+            partner.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -207,7 +207,7 @@ export function LandingPage() {
                       </span>
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#0B1221] truncate">Chidi O.</p>
-                        <p className="text-[11px] text-[#7C8BA1]">M-AIDS · Camera on</p>
+                        <p className="text-[11px] text-[#7C8BA1]">AIN · Camera on</p>
                       </div>
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
@@ -217,7 +217,7 @@ export function LandingPage() {
                   </div>
                   <div className="rounded-xl bg-[#F0FDFA] px-3 py-2 flex items-center gap-2 text-xs text-[#0F766E] font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
-                    <span className="line-through truncate">Complete Bayesian inference notes</span>
+                    <span className="line-through truncate">Finish Statistics practice sheet</span>
                   </div>
                 </div>
 
@@ -255,8 +255,7 @@ export function LandingPage() {
                 Built for calm, distraction-free study
               </h2>
               <p className="text-sm sm:text-base text-[#526077]">
-                No noisy Discord servers, no streak gimmicks — just quiet focus with fellow
-                students.
+                No noisy servers or complicated setup — just a quiet room and a focus buddy.
               </p>
             </div>
 
@@ -305,11 +304,11 @@ export function LandingPage() {
         <section className="max-w-5xl mx-auto px-5 sm:px-8 pb-16">
           <div className="rounded-3xl bg-[#0B1221] text-white p-8 sm:p-12 text-center space-y-5">
             <h2 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight">
-              Ready for your next 50-minute block?
+              Ready to start your next study session?
             </h2>
             <p className="text-sm sm:text-base text-slate-300 max-w-md mx-auto">
-              One-time <code className="text-white">@stud.th-deg.de</code> verification — no
-              password, and you stay signed in automatically on desktop or phone.
+              Verify your <code className="text-white">@stud.th-deg.de</code> email once — no
+              password, and you stay signed in on laptop or phone.
             </p>
             <div className="pt-1">
               <Link

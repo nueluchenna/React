@@ -104,8 +104,8 @@ export function LegalPage({ variant }: LegalPageProps) {
                 <p>
                   <strong className="text-[#0B1221]">2. Zweck &amp; Rechtsgrundlage:</strong>{' '}
                   THD StudyRoom ermöglicht Studierenden der Technischen Hochschule Deggendorf (
-                  <code>@stud.th-deg.de</code>) gemeinsames digitales Lernen (Virtual
-                  Body-Doubling). Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit.
+                  <code>@stud.th-deg.de</code>) gemeinsames digitales Lernen in virtuellen
+                  Lernräumen. Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit.
                   b DSGVO (Bereitstellung des Dienstes) bzw. Art. 6 Abs. 1 lit. f DSGVO
                   (Sicherheit und Missbrauchsprävention).
                 </p>

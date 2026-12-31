@@ -199,7 +199,7 @@ export function PreJoinModal({
 
     const trimmedGoal = goal.trim();
     if (trimmedGoal.length < 3) {
-      setFormError('Set 1 short micro-goal for this block (at least 3 characters).');
+      setFormError('Write one short study goal for this session (at least 3 characters).');
       return;
     }
 
@@ -270,7 +270,7 @@ export function PreJoinModal({
                 </div>
                 <p className="text-sm font-semibold text-[#0B1221]">Camera is off</p>
                 <p className="text-xs text-[#526077]">
-                  Turn it on for visual co-studying (smooth 480p / 24fps).
+                  Turn it on to study live with your focus buddies (optional).
                 </p>
               </div>
             )}
@@ -369,7 +369,7 @@ export function PreJoinModal({
                 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526077]"
               >
                 <Target className="w-3.5 h-3.5 text-[#0D9488]" />
-                1 Micro-Goal for this session
+                1 Study Goal for this session
               </label>
               <span className="text-[11px] text-[#7C8BA1] tabular-nums">{goal.length}/140</span>
             </div>
