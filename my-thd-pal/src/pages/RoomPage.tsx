@@ -102,7 +102,8 @@ interface RoomControlBarWithPiPProps {
   onToggleBlur: () => void;
   onToggleChat: () => void;
   onSelectVideoDevice: (deviceId: string) => void;
-  onLeave: () => void;
+  onRequestLeave: () => void;
+  onConfirmLeave: () => void;
 }
 
 function RoomControlBarWithPiP({
@@ -120,7 +121,8 @@ function RoomControlBarWithPiP({
   onToggleBlur,
   onToggleChat,
   onSelectVideoDevice,
-  onLeave,
+  onRequestLeave,
+  onConfirmLeave,
 }: RoomControlBarWithPiPProps) {
   const participants = useParticipants();
   const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
@@ -180,7 +182,7 @@ function RoomControlBarWithPiP({
     isScreenShareEnabled,
     onToggleCamera: handlePiPToggleCamera,
     onToggleScreenShare: handlePiPToggleScreenShare,
-    onLeaveRoom: onLeave,
+    onLeaveRoom: onConfirmLeave,
   });
 
   useEffect(() => {
@@ -206,7 +208,7 @@ function RoomControlBarWithPiP({
       onToggleChat={onToggleChat}
       onTogglePiP={() => void togglePiP()}
       onSelectVideoDevice={onSelectVideoDevice}
-      onLeave={onLeave}
+      onLeave={onRequestLeave}
     />
   );
 }
@@ -1198,7 +1200,8 @@ export function RoomPage() {
         onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
         onToggleChat={handleToggleChat}
         onSelectVideoDevice={handleSelectVideoDevice}
-        onLeave={() => void handleLeaveRoom()}
+        onRequestLeave={() => setLeaveModalOpen(true)}
+        onConfirmLeave={() => void handleLeaveRoom()}
       />
 
       {editingGoal && (
