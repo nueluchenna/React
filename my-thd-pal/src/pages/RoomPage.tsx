@@ -101,6 +101,7 @@ interface RoomControlBarWithPiPProps {
   } | null>;
   onToggleBlur: () => void;
   onToggleChat: () => void;
+  onSelectVideoDevice: (deviceId: string) => void;
   onLeave: () => void;
 }
 
@@ -118,6 +119,7 @@ function RoomControlBarWithPiP({
   pipControllerRef,
   onToggleBlur,
   onToggleChat,
+  onSelectVideoDevice,
   onLeave,
 }: RoomControlBarWithPiPProps) {
   const participants = useParticipants();
@@ -203,6 +205,7 @@ function RoomControlBarWithPiP({
       onToggleBlur={onToggleBlur}
       onToggleChat={onToggleChat}
       onTogglePiP={() => void togglePiP()}
+      onSelectVideoDevice={onSelectVideoDevice}
       onLeave={onLeave}
     />
   );
@@ -585,6 +588,17 @@ export function RoomPage() {
     ],
   );
 
+  const handleSelectVideoDevice = useCallback(
+    (deviceId: string) => {
+      if (!activeConfig) return;
+      setPreJoinConfig({
+        ...activeConfig,
+        videoDeviceId: deviceId,
+      });
+    },
+    [activeConfig, setPreJoinConfig],
+  );
+
   const handleToggleLocalGoal = useCallback(async () => {
     const sessionId = activeSessionIdRef.current ?? localSession?.id;
     if (!sessionId) return;
@@ -688,13 +702,14 @@ export function RoomPage() {
       dynacast: true,
       stopLocalTrackOnUnpublish: true,
       videoCaptureDefaults: {
-        ...(activeConfig?.videoDeviceId ? { deviceId: activeConfig.videoDeviceId } : {}),
+        ...(activeConfig?.videoDeviceId
+          ? { deviceId: activeConfig.videoDeviceId }
+          : { facingMode: 'user' }),
         resolution: {
           width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
           height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
           frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
         },
-        facingMode: 'user',
       },
       publishDefaults: {
         videoEncoding: {
@@ -1182,6 +1197,7 @@ export function RoomPage() {
         pipControllerRef={pipControllerRef}
         onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
         onToggleChat={handleToggleChat}
+        onSelectVideoDevice={handleSelectVideoDevice}
         onLeave={() => void handleLeaveRoom()}
       />
 

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { useLocalParticipant } from '@livekit/components-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocalParticipant, useRoomContext } from '@livekit/components-react';
 import { Track, type LocalVideoTrack } from 'livekit-client';
 import {
   supportsBackgroundProcessors,
@@ -12,6 +12,8 @@ import {
 import {
   Camera,
   CameraOff,
+  Check,
+  ChevronUp,
   Loader2,
   Lock,
   LogOut,
@@ -22,6 +24,7 @@ import {
   MonitorUp,
   PictureInPicture2,
   Sparkles,
+  SwitchCamera,
 } from 'lucide-react';
 import type { RoomMode } from '@/types/database';
 import type { PomodoroPhase } from '@/lib/pomodoro';
@@ -42,6 +45,7 @@ interface RoomControlBarProps {
   onToggleBlur: () => void;
   onToggleChat: () => void;
   onTogglePiP?: () => void;
+  onSelectVideoDevice?: (deviceId: string) => void;
   onLeave: () => void;
 }
 
@@ -59,8 +63,10 @@ export function RoomControlBar({
   onToggleBlur,
   onToggleChat,
   onTogglePiP,
+  onSelectVideoDevice,
   onLeave,
 }: RoomControlBarProps) {
+  const livekitRoom = useRoomContext();
   const {
     localParticipant,
     cameraTrack: cameraPublication,
@@ -74,10 +80,63 @@ export function RoomControlBar({
   const [showScreenConfirm, setShowScreenConfirm] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
 
   const blurProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const cameraMenuRef = useRef<HTMLDivElement | null>(null);
   const blurSupported = supportsBackgroundProcessors();
+  const isScreenShareSupported =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+  const refreshVideoDevices = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setVideoDevices(devices.filter((d) => d.kind === 'videoinput' && d.deviceId));
+    } catch {
+      // Ignore enumeration failures
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshVideoDevices();
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+    const handleDeviceChange = () => {
+      void refreshVideoDevices();
+    };
+    navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
+    return () => {
+      navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
+    };
+  }, [refreshVideoDevices, isCameraEnabled]);
+
+  useEffect(() => {
+    if (!cameraMenuOpen) return;
+    void refreshVideoDevices();
+    const handlePointerDown = (e: MouseEvent) => {
+      if (cameraMenuRef.current && !cameraMenuRef.current.contains(e.target as Node)) {
+        setCameraMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCameraMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [cameraMenuOpen, refreshVideoDevices]);
+
+  const activeTrackDeviceId =
+    (cameraPublication?.track as LocalVideoTrack | undefined)?.mediaStreamTrack?.getSettings?.()
+      .deviceId ??
+    videoDeviceId ??
+    videoDevices[0]?.deviceId;
 
   const isSilentRoom = roomMode === 'silent';
   const isDiscussionRoom = roomMode === 'discussion';
@@ -203,13 +262,12 @@ export function RoomControlBar({
       await localParticipant.setCameraEnabled(
         !isCameraEnabled,
         {
-          ...(videoDeviceId ? { deviceId: videoDeviceId } : {}),
+          ...(videoDeviceId ? { deviceId: videoDeviceId } : { facingMode: 'user' }),
           resolution: {
             width: LIVEKIT_VIDEO_CONSTRAINTS.webcam.width,
             height: LIVEKIT_VIDEO_CONSTRAINTS.webcam.height,
             frameRate: LIVEKIT_VIDEO_CONSTRAINTS.webcam.frameRate,
           },
-          facingMode: 'user',
         },
         {
           videoEncoding: {
@@ -222,6 +280,29 @@ export function RoomControlBar({
     } catch (err) {
       console.error('Camera toggle error:', err);
       setMediaError('Could not toggle camera. Check browser camera permissions.');
+    } finally {
+      setBusyControl(null);
+    }
+  };
+
+  const handleSelectCamera = async (device: MediaDeviceInfo, index: number) => {
+    setCameraMenuOpen(false);
+    setMediaError(null);
+    const label = device.label?.trim() || `Camera ${index + 1}`;
+    onSelectVideoDevice?.(device.deviceId);
+
+    if (!isCameraEnabled) {
+      showNotice(`Camera set to ${label} — turn on Cam to use it.`);
+      return;
+    }
+
+    setBusyControl('camera');
+    try {
+      await livekitRoom.switchActiveDevice('videoinput', device.deviceId);
+      showNotice(`Switched camera to ${label}.`);
+    } catch (err) {
+      console.error('Switch camera error:', err);
+      setMediaError('Could not switch camera on this device.');
     } finally {
       setBusyControl(null);
     }
@@ -261,6 +342,13 @@ export function RoomControlBar({
   const handleScreenShareClick = async () => {
     if (busyControl) return;
     setMediaError(null);
+
+    if (!isScreenShareSupported) {
+      showNotice(
+        'Screen sharing is only supported on desktop browsers. On a tablet, mirror to your laptop to share.',
+      );
+      return;
+    }
 
     if (isScreenShareEnabled) {
       setBusyControl('screen');
@@ -329,29 +417,81 @@ export function RoomControlBar({
         )}
 
         <div className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-2xl">
-          {/* Camera Toggle */}
-          <button
-            type="button"
-            disabled={busyControl !== null}
-            onClick={() => void handleToggleCamera()}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
-              isCameraEnabled
-                ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
-                : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
-            }`}
-          >
-            {isCameraEnabled ? (
-              <>
-                <Camera className="w-4 h-4" />
-                <span className="hidden sm:inline">Cam On</span>
-              </>
-            ) : (
-              <>
-                <CameraOff className="w-4 h-4 text-[#526077]" />
-                <span className="hidden sm:inline">Cam Off</span>
-              </>
+          {/* Camera Toggle + In-Call Camera Switcher */}
+          <div ref={cameraMenuRef} className="relative inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={busyControl !== null}
+              onClick={() => void handleToggleCamera()}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+                isCameraEnabled
+                  ? 'bg-[#0D9488] hover:bg-[#0F766E] text-white'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+              }`}
+            >
+              {isCameraEnabled ? (
+                <>
+                  <Camera className="w-4 h-4" />
+                  <span className="hidden sm:inline">Cam On</span>
+                </>
+              ) : (
+                <>
+                  <CameraOff className="w-4 h-4 text-[#526077]" />
+                  <span className="hidden sm:inline">Cam Off</span>
+                </>
+              )}
+            </button>
+
+            {videoDevices.length > 1 && (
+              <button
+                type="button"
+                disabled={busyControl !== null}
+                onClick={() => setCameraMenuOpen((prev) => !prev)}
+                aria-expanded={cameraMenuOpen}
+                aria-label="Switch camera"
+                title="Switch camera"
+                className={`inline-flex items-center justify-center gap-0.5 px-2.5 py-2.5 rounded-full text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                  cameraMenuOpen
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+                }`}
+              >
+                <SwitchCamera className="w-4 h-4" />
+                <ChevronUp
+                  className={`w-3 h-3 transition-transform ${
+                    cameraMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             )}
-          </button>
+
+            {cameraMenuOpen && videoDevices.length > 1 && (
+              <div className="absolute bottom-full left-0 mb-3 w-64 rounded-3xl bg-white border border-[#E2E8F0] shadow-2xl p-2.5 space-y-1 z-50">
+                <p className="px-2.5 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                  Switch Camera
+                </p>
+                {videoDevices.map((device, idx) => {
+                  const isActive = device.deviceId === activeTrackDeviceId;
+                  const label = device.label?.trim() || `Camera ${idx + 1}`;
+                  return (
+                    <button
+                      key={device.deviceId}
+                      type="button"
+                      onClick={() => void handleSelectCamera(device, idx)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-left text-xs font-semibold transition cursor-pointer ${
+                        isActive
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#0B1221]'
+                      }`}
+                    >
+                      <span className="truncate">{label}</span>
+                      {isActive && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Real WebRTC Background Blur Toggle */}
           {isCameraEnabled && blurSupported && (
@@ -425,10 +565,19 @@ export function RoomControlBar({
             type="button"
             disabled={busyControl !== null}
             onClick={() => void handleScreenShareClick()}
+            title={
+              isScreenShareSupported
+                ? isScreenShareEnabled
+                  ? 'Stop sharing screen'
+                  : 'Share your screen (1080p)'
+                : 'Screen sharing is available on desktop browsers only'
+            }
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
-              isScreenShareEnabled
-                ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
-                : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+              !isScreenShareSupported
+                ? 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#7C8BA1]'
+                : isScreenShareEnabled
+                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
             }`}
           >
             {isScreenShareEnabled ? (
@@ -438,8 +587,14 @@ export function RoomControlBar({
               </>
             ) : (
               <>
-                <MonitorUp className="w-4 h-4 text-[#526077]" />
-                <span className="hidden sm:inline">Share Screen</span>
+                <MonitorUp
+                  className={`w-4 h-4 ${
+                    isScreenShareSupported ? 'text-[#526077]' : 'text-[#7C8BA1]'
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {isScreenShareSupported ? 'Share Screen' : 'Desktop Only'}
+                </span>
               </>
             )}
           </button>
