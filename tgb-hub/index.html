@@ -5,20 +5,146 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="theme-color" content="#ffffff" />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Uchenna Thankgod-Ojali (TG Builds)" />
     <meta
       name="description"
-      content="TGB (TG Builds) — Personal workbench for small, rough tools that solve everyday student and life headaches."
+      content="TG Builds (TGB) is a personal maker workbench for small, practical student and everyday tools — including THD StudyRoom, Klar, Manni, THD Room Finder, WG-Kompass, and Worth It."
     />
+    <meta
+      name="keywords"
+      content="TG Builds, TGB, tgbuilds, tgbuilds.de, THD StudyRoom, Klar, Manni, THD Room Finder, WG-Kompass, Worth It, Deggendorf student tools"
+    />
+    <link rel="canonical" href="https://tgbuilds.de/" />
+
+    <!-- Open Graph / LinkedIn / WhatsApp / Discord -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TG Builds (TGB)" />
+    <meta property="og:url" content="https://tgbuilds.de/" />
+    <meta
+      property="og:title"
+      content="TG Builds (TGB) — Small Tools for Everyday Student & Life Headaches"
+    />
+    <meta
+      property="og:description"
+      content="Personal workbench by Uchenna (TG Builds) featuring THD StudyRoom, Klar, Manni, THD Room Finder, WG-Kompass, and Worth It."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="TG Builds (TGB) — Small Tools for Everyday Student & Life Headaches"
+    />
+    <meta
+      name="twitter:description"
+      content="Personal workbench by TG Builds featuring THD StudyRoom, Klar, Manni, THD Room Finder, WG-Kompass, and Worth It."
+    />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://tgbuilds.de/#website",
+            "url": "https://tgbuilds.de/",
+            "name": "TG Builds",
+            "alternateName": ["TGB", "TG Builds Workbench", "tgbuilds.de"],
+            "description": "Personal maker workbench for small, practical web tools solving everyday student and life headaches.",
+            "publisher": { "@id": "https://tgbuilds.de/#creator" }
+          },
+          {
+            "@type": "Person",
+            "@id": "https://tgbuilds.de/#creator",
+            "name": "Uchenna Thankgod-Ojali",
+            "alternateName": "TG Builds",
+            "url": "https://tgbuilds.de/",
+            "sameAs": [
+              "https://instagram.com/tg.builds_",
+              "https://github.com/nueluchenna"
+            ]
+          },
+          {
+            "@type": "ItemList",
+            "name": "TG Builds Tools",
+            "itemListElement": [
+              {
+                "@type": "SoftwareApplication",
+                "position": 1,
+                "name": "THD StudyRoom",
+                "applicationCategory": "EducationalApplication",
+                "url": "https://study.tgbuilds.de/",
+                "description": "Calm virtual co-studying rooms exclusively for TH Deggendorf students with synced 25/5 and 50/10 Pomodoro timers."
+              },
+              {
+                "@type": "SoftwareApplication",
+                "position": 2,
+                "name": "Klar",
+                "applicationCategory": "EducationalApplication",
+                "url": "https://klar.tgbuilds.de/",
+                "description": "Live German and Bavarian lecture captions with instant English translation and tap-to-save study flashcards."
+              },
+              {
+                "@type": "SoftwareApplication",
+                "position": 3,
+                "name": "Manni",
+                "applicationCategory": "FinanceApplication",
+                "url": "https://manni.tgbuilds.de/",
+                "description": "Local-first receipt scanner and personal expense tracker that queues receipts offline."
+              },
+              {
+                "@type": "SoftwareApplication",
+                "position": 4,
+                "name": "THD Room Finder",
+                "applicationCategory": "UtilitiesApplication",
+                "url": "https://myunirooms.tgbuilds.de/",
+                "description": "Real-time empty classroom finder for TH Deggendorf campus."
+              },
+              {
+                "@type": "SoftwareApplication",
+                "position": 5,
+                "name": "WG-Kompass",
+                "applicationCategory": "LifestyleApplication",
+                "url": "https://wg.tgbuilds.de/",
+                "description": "Shared-flat house rules checklist and printable DE/EN room poster maker."
+              },
+              {
+                "@type": "SoftwareApplication",
+                "position": 6,
+                "name": "Worth It",
+                "applicationCategory": "ShoppingApplication",
+                "url": "https://worthit.tgbuilds.de/",
+                "description": "In-store new vs. secondhand price comparison across Idealo, eBay, Vinted, and Kleinanzeigen."
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <title>tgb — TG Builds Workbench</title>
+    <title>TG Builds (TGB) — Small Tools for Everyday Student &amp; Life Headaches</title>
   </head>
   <body class="bg-white text-[#0B1221] antialiased selection:bg-[#2563EB] selection:text-white">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 720px; margin: 40px auto; font-family: sans-serif; padding: 0 20px;">
+        <h1>TG Builds (TGB) — Personal Workbench</h1>
+        <p>
+          Small, practical web tools for everyday student and life headaches, built by Uchenna
+          (TG Builds): THD StudyRoom (study.tgbuilds.de), Klar (klar.tgbuilds.de), Manni
+          (manni.tgbuilds.de), THD Room Finder (myunirooms.tgbuilds.de), WG-Kompass
+          (wg.tgbuilds.de), and Worth It (worthit.tgbuilds.de).
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
