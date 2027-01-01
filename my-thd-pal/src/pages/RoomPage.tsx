@@ -5,9 +5,15 @@ import {
   RoomAudioRenderer,
   useLocalParticipant,
   useParticipants,
+  useRoomContext,
   useTracks,
 } from '@livekit/components-react';
-import { Track, type RoomOptions } from 'livekit-client';
+import {
+  RoomEvent,
+  Track,
+  type RemoteParticipant,
+  type RoomOptions,
+} from 'livekit-client';
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,7 +40,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import type { Room } from '@/types/database';
 import { calculatePomodoroState, type PomodoroPhase } from '@/lib/pomodoro';
-import { playGentleChime } from '@/lib/chime';
+import { playGentleChime, playParticipantSound } from '@/lib/chime';
 import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
@@ -81,6 +87,76 @@ function LiveParticipantCountPill() {
       <Users className="w-3.5 h-3.5 text-[#0D9488]" />
       {participants.length} live
     </span>
+  );
+}
+
+function RoomParticipantActivityCue({ muted }: { muted: boolean }) {
+  const livekitRoom = useRoomContext();
+  const [toast, setToast] = useState<{ text: string; type: 'join' | 'leave' } | null>(
+    null,
+  );
+  const mutedRef = useRef(muted);
+  const lastSoundMsRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const showCue = (participant: RemoteParticipant, type: 'join' | 'leave') => {
+      const now = Date.now();
+      if (!mutedRef.current && now - lastSoundMsRef.current > 1200) {
+        lastSoundMsRef.current = now;
+        playParticipantSound(type);
+      }
+
+      const name = participant.name?.trim() || 'A focus buddy';
+      setToast({
+        text: type === 'join' ? `${name} joined the room` : `${name} left the room`,
+        type,
+      });
+
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+      }, 3200);
+    };
+
+    const handleConnected = (p: RemoteParticipant) => showCue(p, 'join');
+    const handleDisconnected = (p: RemoteParticipant) => showCue(p, 'leave');
+
+    livekitRoom.on(RoomEvent.ParticipantConnected, handleConnected);
+    livekitRoom.on(RoomEvent.ParticipantDisconnected, handleDisconnected);
+
+    return () => {
+      livekitRoom.off(RoomEvent.ParticipantConnected, handleConnected);
+      livekitRoom.off(RoomEvent.ParticipantDisconnected, handleDisconnected);
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, [livekitRoom]);
+
+  if (!toast) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+    >
+      <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-lg text-xs font-semibold text-[#0B1221]">
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            toast.type === 'join' ? 'bg-[#0D9488]' : 'bg-[#7C8BA1]'
+          }`}
+        />
+        <span>{toast.text}</span>
+      </div>
+    </div>
   );
 }
 
@@ -961,22 +1037,30 @@ export function RoomPage() {
                     </span>
                   )}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setChimeMuted((prev) => !prev)}
-                  title={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
-                  aria-label={chimeMuted ? 'Unmute break chime' : 'Mute break chime'}
-                  className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer"
-                >
-                  {chimeMuted ? (
-                    <BellOff className="w-3.5 h-3.5 text-[#7C8BA1]" />
-                  ) : (
-                    <Bell className="w-3.5 h-3.5 text-[#0D9488]" />
-                  )}
-                </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setChimeMuted((prev) => !prev)}
+              title={
+                chimeMuted
+                  ? 'Unmute room sounds (join cues & timer chime)'
+                  : 'Mute room sounds (join cues & timer chime)'
+              }
+              aria-label={
+                chimeMuted
+                  ? 'Unmute room sounds'
+                  : 'Mute room sounds'
+              }
+              className="w-8 h-8 rounded-full bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#526077] hover:text-[#0B1221] flex items-center justify-center transition cursor-pointer"
+            >
+              {chimeMuted ? (
+                <BellOff className="w-3.5 h-3.5 text-[#7C8BA1]" />
+              ) : (
+                <Bell className="w-3.5 h-3.5 text-[#0D9488]" />
+              )}
+            </button>
 
             {/* Direct Breakout Room Switcher inside Pomodoro Rooms */}
             {room.mode === 'pomodoro' && (
@@ -1157,6 +1241,8 @@ export function RoomPage() {
           onToggleChat={handleToggleChat}
         />
       )}
+
+      <RoomParticipantActivityCue muted={chimeMuted} />
 
       {/* Main Responsive Video Grid / Spotlight Area */}
       <main
