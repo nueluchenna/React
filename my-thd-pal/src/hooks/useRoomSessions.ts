@@ -9,6 +9,8 @@ export interface ActiveParticipantSession {
   stats?: UserStudyStats;
 }
 
+let sessionsChannelSeq = 0;
+
 /**
  * Keeps the list of active room sessions (study goals, completion status, course tags,
  * and optional study streak stats) synchronized via Supabase Realtime.
@@ -104,7 +106,7 @@ export function useRoomSessions(roomId: string | null) {
     void refreshSessions();
 
     const channel = supabase
-      .channel(`room-sessions-${roomId}`)
+      .channel(`room-sessions-${roomId}-${++sessionsChannelSeq}`)
       .on(
         'postgres_changes',
         {

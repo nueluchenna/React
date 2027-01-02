@@ -21,6 +21,7 @@ interface UseStudyPiPOptions {
   isScreenShareEnabled: boolean;
   onToggleCamera: () => void | Promise<void>;
   onToggleScreenShare: () => void | Promise<void>;
+  onReturnToRoom?: () => void;
   onLeaveRoom: () => void | Promise<void>;
 }
 
@@ -75,6 +76,7 @@ const ICON_CAMERA = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"
 const ICON_CAMERA_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></svg>`;
 const ICON_SCREEN_SHARE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 10 3-3 3 3"/><path d="M12 13V7"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>`;
 const ICON_SCREEN_OFF = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.5 1-2 1-2"/><path d="M22 15V5a2 2 0 0 0-2-2H9"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m2 2 20 20"/></svg>`;
+const ICON_RETURN_TAB = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`;
 const ICON_LEAVE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`;
 
 interface AttachedEntry {
@@ -103,6 +105,7 @@ export function useStudyPiP({
   isScreenShareEnabled,
   onToggleCamera,
   onToggleScreenShare,
+  onReturnToRoom,
   onLeaveRoom,
 }: UseStudyPiPOptions) {
   const [isPiPActive, setIsPiPActive] = useState(false);
@@ -147,12 +150,18 @@ export function useStudyPiP({
   const handlersRef = useRef({
     onToggleCamera,
     onToggleScreenShare,
+    onReturnToRoom,
     onLeaveRoom,
   });
 
   useEffect(() => {
-    handlersRef.current = { onToggleCamera, onToggleScreenShare, onLeaveRoom };
-  }, [onToggleCamera, onToggleScreenShare, onLeaveRoom]);
+    handlersRef.current = {
+      onToggleCamera,
+      onToggleScreenShare,
+      onReturnToRoom,
+      onLeaveRoom,
+    };
+  }, [onToggleCamera, onToggleScreenShare, onReturnToRoom, onLeaveRoom]);
 
   const detachAllPiPTracks = useCallback(() => {
     for (const { track, el } of attachedTracksRef.current) {
@@ -230,6 +239,7 @@ export function useStudyPiP({
     );
 
     const mountVideo = (
+      parent: HTMLElement,
       track: Track,
       className: string,
       mirror: boolean,
@@ -239,6 +249,9 @@ export function useStudyPiP({
       el.playsInline = true;
       el.muted = true;
       el.className = className + (mirror ? ' mirrored' : '');
+      // Append into live PiP DOM before attach() so LiveKit's isElementInPiP() sees
+      // non-zero viewport dimensions immediately when adaptiveStream is active.
+      parent.appendChild(el);
       track.attach(el);
       void el.play().catch(() => {});
       attachedTracksRef.current.push({ track, el });
@@ -265,29 +278,26 @@ export function useStudyPiP({
 
     if (remoteRefs.length === 0 && localRef?.publication?.track) {
       // Solo with camera on: centered full-bleed self-view
-      const vid = mountVideo(localRef.publication.track, 'main-video', true);
-      videoLayer.appendChild(vid);
+      mountVideo(videoLayer, localRef.publication.track, 'main-video', true);
       return;
     }
 
     // 1 or 2+ remote study buddies: full-bleed centered stage (1-up or 2-up split)
     const stageGrid = doc.createElement('div');
     stageGrid.className = remoteRefs.length === 1 ? 'remote-single' : 'remote-split';
+    videoLayer.appendChild(stageGrid);
     remoteRefs.slice(0, 2).forEach((ref) => {
       const track = ref.publication?.track;
       if (!track) return;
-      const vid = mountVideo(track, 'main-video', false);
-      stageGrid.appendChild(vid);
+      mountVideo(stageGrid, track, 'main-video', false);
     });
-    videoLayer.appendChild(stageGrid);
 
     // Floating Google Meet–style self-view overlay in bottom-right corner
     if (localRef?.publication?.track) {
       const selfWrap = doc.createElement('div');
       selfWrap.className = 'self-overlay';
-      const selfVid = mountVideo(localRef.publication.track, 'self-video', true);
-      selfWrap.appendChild(selfVid);
       videoLayer.appendChild(selfWrap);
+      mountVideo(selfWrap, localRef.publication.track, 'self-video', true);
     }
   }, [cameraTracks, localIdentity, detachAllPiPTracks]);
 
@@ -673,6 +683,17 @@ export function useStudyPiP({
           void handlersRef.current.onToggleScreenShare();
         });
 
+        const returnBtn = doc.createElement('button');
+        returnBtn.type = 'button';
+        returnBtn.innerHTML = ICON_RETURN_TAB;
+        returnBtn.title = 'Back to full study room';
+        returnBtn.setAttribute('aria-label', 'Back to full study room');
+        returnBtn.addEventListener('click', () => {
+          pipWin.close();
+          window.focus();
+          handlersRef.current.onReturnToRoom?.();
+        });
+
         const leaveBtn = doc.createElement('button');
         leaveBtn.type = 'button';
         leaveBtn.className = 'leave';
@@ -684,7 +705,7 @@ export function useStudyPiP({
           void handlersRef.current.onLeaveRoom();
         });
 
-        controls.append(camBtn, screenBtn, leaveBtn);
+        controls.append(camBtn, screenBtn, returnBtn, leaveBtn);
         doc.body.append(stage, controls);
 
         domRefs.current = {

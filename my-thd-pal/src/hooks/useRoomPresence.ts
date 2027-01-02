@@ -19,9 +19,7 @@ export interface RoomPresenceStats {
   cycleAnchorMs: number | null;
 }
 
-function extractPayloads(
-  state: Record<string, unknown[]>,
-): RoomPresencePayload[] {
+function extractPayloads(state: Record<string, unknown[]>): RoomPresencePayload[] {
   const result: RoomPresencePayload[] = [];
   for (const entries of Object.values(state)) {
     for (const raw of entries) {
@@ -73,10 +71,129 @@ function resolveCanonicalCycle(payloads: RoomPresencePayload[]): {
   };
 }
 
+/* ============================================================================
+   Single Shared Presence Channel Manager
+   ----------------------------------------------------------------------------
+   `@supabase/realtime-js` deduplicates `supabase.channel(topic)` by topic name
+   and throws if `.on('presence', ...)` is registered on an already-joined
+   channel. Keeping one persistent shared channel across LobbyPage, LandingPage,
+   RoomInvitePreview, and backgrounded/PiP RoomPage prevents duplicate `.on()`
+   crashes and premature `removeChannel()` teardown during route transitions.
+   ============================================================================ */
+
+type PresenceSubscriber = (payloads: RoomPresencePayload[], isSubscribed: boolean) => void;
+
+let sharedChannel: ReturnType<typeof supabase.channel> | null = null;
+let sharedSubscribed = false;
+let latestPayloads: RoomPresencePayload[] = [];
+let activeLocalTrack: RoomPresencePayload | null = null;
+let pendingUntrackUserId: string | null = null;
+const subscribers = new Set<PresenceSubscriber>();
+
+function getEffectivePayloads(): RoomPresencePayload[] {
+  let list = latestPayloads;
+
+  // Optimistically hide a local user whose untrack is in-flight
+  if (pendingUntrackUserId && !activeLocalTrack) {
+    list = list.filter((p) => p.userId !== pendingUntrackUserId);
+  }
+
+  // Ensure the active local track is immediately reflected even before server echo
+  if (activeLocalTrack) {
+    const local = activeLocalTrack;
+    const filtered = list.filter((p) => p.userId !== local.userId);
+    filtered.push(local);
+    return filtered;
+  }
+
+  return list;
+}
+
+function broadcastToSubscribers() {
+  const snapshot = getEffectivePayloads();
+  for (const listener of subscribers) {
+    listener(snapshot, sharedSubscribed);
+  }
+}
+
+function ensureSharedPresenceChannel() {
+  if (sharedChannel) return sharedChannel;
+
+  const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL);
+  sharedChannel = channel;
+
+  const handlePresenceEvent = () => {
+    if (sharedChannel !== channel) return;
+    latestPayloads = extractPayloads(channel.presenceState());
+    if (
+      pendingUntrackUserId &&
+      !latestPayloads.some((p) => p.userId === pendingUntrackUserId)
+    ) {
+      pendingUntrackUserId = null;
+    }
+    broadcastToSubscribers();
+  };
+
+  channel
+    .on('presence', { event: 'sync' }, handlePresenceEvent)
+    .on('presence', { event: 'join' }, handlePresenceEvent)
+    .on('presence', { event: 'leave' }, handlePresenceEvent)
+    .subscribe((status) => {
+      if (sharedChannel !== channel) return;
+
+      if (status === 'SUBSCRIBED') {
+        sharedSubscribed = true;
+        latestPayloads = extractPayloads(channel.presenceState());
+        if (activeLocalTrack) {
+          void channel.track(activeLocalTrack);
+        }
+        broadcastToSubscribers();
+      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        sharedSubscribed = false;
+        broadcastToSubscribers();
+      }
+    });
+
+  return channel;
+}
+
+function subscribeSharedPresence(listener: PresenceSubscriber): () => void {
+  subscribers.add(listener);
+  ensureSharedPresenceChannel();
+  listener(getEffectivePayloads(), sharedSubscribed);
+  return () => {
+    subscribers.delete(listener);
+  };
+}
+
+function setSharedTrackedPresence(payload: RoomPresencePayload) {
+  pendingUntrackUserId = null;
+  activeLocalTrack = payload;
+  const channel = ensureSharedPresenceChannel();
+  if (sharedSubscribed) {
+    void channel.track(payload);
+  }
+  broadcastToSubscribers();
+}
+
+function clearSharedTrackedPresence(roomId: string, userId: string) {
+  if (!activeLocalTrack || activeLocalTrack.roomId !== roomId) return;
+  activeLocalTrack = null;
+  pendingUntrackUserId = userId;
+  broadcastToSubscribers();
+
+  // Defer untrack by one microtask so room-to-room switches overwrite via track()
+  // without a trailing untrack() wiping out the new room's presence.
+  queueMicrotask(() => {
+    if (!activeLocalTrack && sharedChannel && sharedSubscribed) {
+      void sharedChannel.untrack();
+    }
+  });
+}
+
 /**
  * Subscribes (read-only) to Supabase Realtime Presence across all study rooms.
- * Automatically removes disconnected/closed-tab users within seconds so lobby
- * participant counts, active course tags, and Pomodoro timers stay 100% live.
+ * Safe to mount alongside an active or backgrounded/PiP RoomPage.
  */
 export function useLobbyPresence() {
   const [statsByRoomId, setStatsByRoomId] = useState<Map<string, RoomPresenceStats>>(
@@ -88,10 +205,7 @@ export function useLobbyPresence() {
   const [totalOnline, setTotalOnline] = useState(0);
 
   useEffect(() => {
-    const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL);
-
-    const recompute = () => {
-      const payloads = extractPayloads(channel.presenceState());
+    return subscribeSharedPresence((payloads) => {
       const allUsers = new Set<string>();
       const byRoom = new Map<
         string,
@@ -133,17 +247,7 @@ export function useLobbyPresence() {
       setStatsByRoomId(nextById);
       setStatsBySlug(nextBySlug);
       setTotalOnline(allUsers.size);
-    };
-
-    channel
-      .on('presence', { event: 'sync' }, recompute)
-      .on('presence', { event: 'join' }, recompute)
-      .on('presence', { event: 'leave' }, recompute)
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    });
   }, []);
 
   return { statsByRoomId, statsBySlug, totalOnline };
@@ -179,11 +283,10 @@ export function useRoomPresenceTrack({
     Record<string, { count: number; tags: string[] }>
   >({});
 
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const anchorRef = useRef<number | null>(null);
   const versionRef = useRef<number>(0);
   const votedRef = useRef<boolean>(false);
-  const subscribedRef = useRef(false);
+  const initializedRef = useRef(false);
   const courseTagRef = useRef(courseTag);
   const clockOffsetRef = useRef(serverClockOffsetMs);
 
@@ -197,8 +300,8 @@ export function useRoomPresenceTrack({
 
   const trackCurrentState = useCallback(() => {
     if (
-      !subscribedRef.current ||
-      !channelRef.current ||
+      !initializedRef.current ||
+      !enabled ||
       !roomId ||
       !roomSlug ||
       !userId ||
@@ -207,7 +310,7 @@ export function useRoomPresenceTrack({
       return;
     }
 
-    void channelRef.current.track({
+    setSharedTrackedPresence({
       userId,
       roomId,
       roomSlug,
@@ -215,8 +318,8 @@ export function useRoomPresenceTrack({
       cycleAnchorMs: anchorRef.current,
       cycleVersion: versionRef.current,
       resetRequested: votedRef.current,
-    } satisfies RoomPresencePayload);
-  }, [roomId, roomSlug, userId]);
+    });
+  }, [enabled, roomId, roomSlug, userId]);
 
   // Re-track when courseTag changes while already inside the room
   useEffect(() => {
@@ -224,7 +327,7 @@ export function useRoomPresenceTrack({
   }, [courseTag, trackCurrentState]);
 
   const toggleResetVote = useCallback(() => {
-    if (!subscribedRef.current || !channelRef.current || anchorRef.current === null) return;
+    if (!initializedRef.current || anchorRef.current === null) return;
     const nextVoted = !votedRef.current;
     votedRef.current = nextVoted;
     setHasVotedReset(nextVoted);
@@ -237,20 +340,11 @@ export function useRoomPresenceTrack({
     anchorRef.current = null;
     versionRef.current = 0;
     votedRef.current = false;
+    initializedRef.current = false;
     setHasVotedReset(false);
     setResetVoteCount(0);
-    subscribedRef.current = false;
 
-    const channel = supabase.channel(GLOBAL_PRESENCE_CHANNEL, {
-      config: {
-        presence: { key: userId },
-      },
-    });
-    channelRef.current = channel;
-
-    const syncFromRoom = () => {
-      const allPayloads = extractPayloads(channel.presenceState());
-
+    const unsubscribe = subscribeSharedPresence((allPayloads, isSubscribed) => {
       // Track live counts for breakout rooms so Pomodoro rooms show live breakout occupancy
       const breakoutMap: Record<string, { users: Set<string>; tags: Set<string> }> = {};
       for (const p of allPayloads) {
@@ -273,15 +367,44 @@ export function useRoomPresenceTrack({
       }
       setBreakoutCountsBySlug(nextBreakouts);
 
+      if (!isSubscribed) return;
+
+      // Initialize canonical room cycle on join once the shared channel is SUBSCRIBED
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        const peersInRoom = allPayloads.filter(
+          (p) => p.roomId === roomId && p.userId !== userId,
+        );
+        const { cycleVersion, cycleAnchorMs } = resolveCanonicalCycle(peersInRoom);
+        const initialAnchor = cycleAnchorMs ?? Date.now() + clockOffsetRef.current;
+
+        versionRef.current = cycleVersion;
+        anchorRef.current = initialAnchor;
+        setSyncedCycleAnchorMs(initialAnchor);
+
+        setSharedTrackedPresence({
+          userId,
+          roomId,
+          roomSlug,
+          courseTag: courseTagRef.current || null,
+          cycleAnchorMs: initialAnchor,
+          cycleVersion,
+          resetRequested: false,
+        });
+        return;
+      }
+
       // Current room payloads
       const roomPayloads = allPayloads.filter((p) => p.roomId === roomId);
       const distinctUsers = new Set(roomPayloads.map((p) => p.userId));
       const totalUsers = Math.max(1, distinctUsers.size);
       setLiveCount(totalUsers);
 
-      // Count distinct users requesting a Pomodoro reset
+      // Count distinct users requesting a Pomodoro reset for the current cycle version
       const voters = new Set(
-        roomPayloads.filter((p) => p.resetRequested).map((p) => p.userId),
+        roomPayloads
+          .filter((p) => p.resetRequested && p.cycleVersion === versionRef.current)
+          .map((p) => p.userId),
       );
       const voteCount = voters.size;
       const needed = Math.floor(totalUsers / 2) + 1;
@@ -306,22 +429,20 @@ export function useRoomPresenceTrack({
           setHasVotedReset(false);
         }
 
-        if (subscribedRef.current) {
-          void channel.track({
-            userId,
-            roomId,
-            roomSlug,
-            courseTag: courseTagRef.current || null,
-            cycleAnchorMs: remoteAnchor,
-            cycleVersion: remoteVersion,
-            resetRequested: votedRef.current,
-          } satisfies RoomPresencePayload);
-        }
+        setSharedTrackedPresence({
+          userId,
+          roomId,
+          roomSlug,
+          courseTag: courseTagRef.current || null,
+          cycleAnchorMs: remoteAnchor,
+          cycleVersion: remoteVersion,
+          resetRequested: votedRef.current,
+        });
         return;
       }
 
-      // If strict majority (>50%) voted to reset, trigger a synchronized new cycle!
-      if (voteCount >= needed && subscribedRef.current) {
+      // If strict majority (>50%) voted to reset, trigger a synchronized new cycle
+      if (voteCount >= needed) {
         const nextVersion = versionRef.current + 1;
         const freshAnchor = Date.now() + clockOffsetRef.current;
         versionRef.current = nextVersion;
@@ -331,7 +452,7 @@ export function useRoomPresenceTrack({
         setResetVoteCount(0);
         setSyncedCycleAnchorMs(freshAnchor);
 
-        void channel.track({
+        setSharedTrackedPresence({
           userId,
           roomId,
           roomSlug,
@@ -339,44 +460,14 @@ export function useRoomPresenceTrack({
           cycleAnchorMs: freshAnchor,
           cycleVersion: nextVersion,
           resetRequested: false,
-        } satisfies RoomPresencePayload);
+        });
       }
-    };
-
-    channel
-      .on('presence', { event: 'sync' }, syncFromRoom)
-      .on('presence', { event: 'join' }, syncFromRoom)
-      .on('presence', { event: 'leave' }, syncFromRoom)
-      .subscribe(async (status) => {
-        if (status !== 'SUBSCRIBED') return;
-        subscribedRef.current = true;
-
-        const existing = extractPayloads(channel.presenceState()).filter(
-          (p) => p.roomId === roomId,
-        );
-        const { cycleVersion, cycleAnchorMs } = resolveCanonicalCycle(existing);
-
-        const initialAnchor = cycleAnchorMs ?? Date.now() + clockOffsetRef.current;
-        versionRef.current = cycleVersion;
-        anchorRef.current = initialAnchor;
-        setSyncedCycleAnchorMs(initialAnchor);
-
-        await channel.track({
-          userId,
-          roomId,
-          roomSlug,
-          courseTag: courseTagRef.current || null,
-          cycleAnchorMs: initialAnchor,
-          cycleVersion,
-          resetRequested: false,
-        } satisfies RoomPresencePayload);
-      });
+    });
 
     return () => {
-      subscribedRef.current = false;
-      channelRef.current = null;
-      void channel.untrack();
-      void supabase.removeChannel(channel);
+      initializedRef.current = false;
+      unsubscribe();
+      clearSharedTrackedPresence(roomId, userId);
     };
   }, [enabled, roomId, roomSlug, userId]);
 

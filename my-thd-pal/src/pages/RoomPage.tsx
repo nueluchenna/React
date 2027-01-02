@@ -80,6 +80,8 @@ const SHARED_BREAKOUT_ROOMS = [
   },
 ] as const;
 
+let roomMetaChannelSeq = 0;
+
 function LiveParticipantCountPill() {
   const participants = useParticipants();
   return (
@@ -178,6 +180,7 @@ interface RoomControlBarWithPiPProps {
   onToggleBlur: () => void;
   onToggleChat: () => void;
   onSelectVideoDevice: (deviceId: string) => void;
+  onReturnToRoom: () => void;
   onRequestLeave: () => void;
   onConfirmLeave: () => void;
 }
@@ -197,12 +200,14 @@ function RoomControlBarWithPiP({
   onToggleBlur,
   onToggleChat,
   onSelectVideoDevice,
+  onReturnToRoom,
   onRequestLeave,
   onConfirmLeave,
 }: RoomControlBarWithPiPProps) {
   const participants = useParticipants();
   const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   const cameraTracks = useTracks([Track.Source.Camera], { onlySubscribed: false });
+  const setPiPStatus = useRoomStore((s) => s.setPiPStatus);
 
   const handlePiPToggleCamera = useCallback(async () => {
     try {
@@ -258,15 +263,26 @@ function RoomControlBarWithPiP({
     isScreenShareEnabled,
     onToggleCamera: handlePiPToggleCamera,
     onToggleScreenShare: handlePiPToggleScreenShare,
+    onReturnToRoom,
     onLeaveRoom: onConfirmLeave,
   });
 
   useEffect(() => {
     pipControllerRef.current = { openPiP, isSupported: isPiPSupported };
+    setPiPStatus({
+      isSupported: isPiPSupported,
+      isActive: isPiPActive,
+      openPiP,
+    });
     return () => {
       pipControllerRef.current = null;
+      setPiPStatus({
+        isSupported: false,
+        isActive: false,
+        openPiP: null,
+      });
     };
-  }, [pipControllerRef, openPiP, isPiPSupported]);
+  }, [pipControllerRef, openPiP, isPiPSupported, isPiPActive, setPiPStatus]);
 
   return (
     <RoomControlBar
@@ -302,6 +318,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
   const {
     preJoinConfig,
     leaveRequestedAt,
+    isPiPSupported: storePiPSupported,
     setPreJoinConfig,
     setActiveRoomName,
     clearPreJoinConfig,
@@ -410,10 +427,23 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
   }, [activeConfig]);
 
   useEffect(() => {
+    if (!isBackgrounded) return;
+    setLeaveModalOpen(false);
+    setBreakoutMenuOpen(false);
+    setEditingGoal(false);
+    setReportTarget(null);
+  }, [isBackgrounded]);
+
+  useEffect(() => {
     if (!slug) {
       setRoomError('Missing room slug.');
       setLoadingRoom(false);
       return;
+    }
+
+    const currentPreJoin = useRoomStore.getState().preJoinConfig;
+    if (currentPreJoin && currentPreJoin.roomSlug !== slug) {
+      clearPreJoinConfig();
     }
 
     let cancelled = false;
@@ -449,7 +479,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
       });
 
     const channel = supabase
-      .channel(`room-meta-${slug}`)
+      .channel(`room-meta-${slug}-${++roomMetaChannelSeq}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `slug=eq.${slug}` },
@@ -644,10 +674,13 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
   }, [leaveRequestedAt, handleLeaveRoom]);
 
   const handleOpenPiPFromModal = useCallback(async () => {
+    const controller = pipControllerRef.current;
+    const openPromise = controller?.isSupported
+      ? controller.openPiP()
+      : Promise.resolve(false);
     setLeaveModalOpen(false);
-    if (pipControllerRef.current?.isSupported) {
-      await pipControllerRef.current.openPiP();
-    }
+    await openPromise;
+    (document.activeElement as HTMLElement | null)?.blur?.();
     navigate('/');
   }, [navigate]);
 
@@ -1308,6 +1341,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
         onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
         onToggleChat={handleToggleChat}
         onSelectVideoDevice={handleSelectVideoDevice}
+        onReturnToRoom={() => navigate(`/room/${room.slug}`)}
         onRequestLeave={() => setLeaveModalOpen(true)}
         onConfirmLeave={() => void handleLeaveRoom()}
       />
@@ -1361,7 +1395,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
             </div>
 
             <div className="flex flex-col gap-2.5">
-              {pipControllerRef.current?.isSupported && (
+              {(storePiPSupported || pipControllerRef.current?.isSupported) && (
                 <button
                   type="button"
                   onClick={() => void handleOpenPiPFromModal()}

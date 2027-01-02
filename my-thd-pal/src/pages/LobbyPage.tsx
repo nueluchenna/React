@@ -32,11 +32,20 @@ import { Footer } from '@/components/Footer';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { PreJoinModal } from '@/components/PreJoinModal';
 
+let lobbyChannelSeq = 0;
+
 export function LobbyPage() {
   const navigate = useNavigate();
   const { user, profile, loadingProfile, updateProfile } = useAuthStore();
-  const { preJoinConfig, activeRoomName, setPreJoinConfig, requestLeaveActiveRoom } =
-    useRoomStore();
+  const {
+    preJoinConfig,
+    activeRoomName,
+    isPiPSupported,
+    isPiPActive,
+    openPiPHandler,
+    setPreJoinConfig,
+    requestLeaveActiveRoom,
+  } = useRoomStore();
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(true);
@@ -98,7 +107,7 @@ export function LobbyPage() {
     void fetchRooms();
 
     const channel = supabase
-      .channel('lobby-rooms-updates')
+      .channel(`lobby-rooms-updates-${++lobbyChannelSeq}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'rooms' },
@@ -172,12 +181,24 @@ export function LobbyPage() {
                   Live in {activeRoomName ?? 'Study Room'}
                 </p>
                 <p className="text-xs text-[#1D4ED8]">
-                  Running in Picture-in-Picture — return anytime or join a different room below.
+                  {isPiPActive
+                    ? 'Popped out in Picture-in-Picture — return anytime or join a different room below.'
+                    : 'Connected in the background — pop out, return anytime, or join a different room below.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!isPiPActive && isPiPSupported && openPiPHandler && (
+                <button
+                  type="button"
+                  onClick={() => void openPiPHandler()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-[#F4F6F9] text-[#0B1221] text-xs font-semibold shadow-[0_1px_2px_rgba(11,18,33,0.06)] transition cursor-pointer"
+                >
+                  <PictureInPicture2 className="w-3.5 h-3.5 text-[#2563EB]" />
+                  Pop Out
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => navigate(`/room/${preJoinConfig.roomSlug}`)}
