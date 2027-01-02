@@ -169,6 +169,7 @@ interface RoomControlBarWithPiPProps {
   pomodoroPhase?: PomodoroPhase;
   videoDeviceId?: string;
   localBlurEnabled: boolean;
+  isBackgrounded: boolean;
   chatOpen: boolean;
   unreadChatCount: number;
   currentGoal: string;
@@ -192,6 +193,7 @@ function RoomControlBarWithPiP({
   pomodoroPhase,
   videoDeviceId,
   localBlurEnabled,
+  isBackgrounded,
   chatOpen,
   unreadChatCount,
   currentGoal,
@@ -264,6 +266,7 @@ function RoomControlBarWithPiP({
     localIdentity: localParticipant.identity,
     isCameraEnabled,
     isScreenShareEnabled,
+    isBackgrounded,
     onToggleCamera: handlePiPToggleCamera,
     onToggleScreenShare: handlePiPToggleScreenShare,
     onReturnToRoom,
@@ -738,6 +741,19 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
     return () => {
       window.clearTimeout(firstTimer);
       window.clearInterval(interval);
+    };
+  }, [livekitAuth]);
+
+  // Guard against accidental tab/window close (Ctrl+W or ×) while live in a study room
+  useEffect(() => {
+    if (!livekitAuth) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [livekitAuth]);
 
@@ -1457,6 +1473,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
         pomodoroPhase={pomodoroState?.phase}
         videoDeviceId={activeConfig.videoDeviceId}
         localBlurEnabled={localBlurEnabled}
+        isBackgrounded={isBackgrounded}
         chatOpen={chatOpen}
         unreadChatCount={unreadChatCount}
         currentGoal={localSession?.current_goal ?? activeConfig.goal}

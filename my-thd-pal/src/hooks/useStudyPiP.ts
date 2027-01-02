@@ -19,6 +19,7 @@ interface UseStudyPiPOptions {
   localIdentity: string;
   isCameraEnabled: boolean;
   isScreenShareEnabled: boolean;
+  isBackgrounded?: boolean;
   onToggleCamera: () => void | Promise<void>;
   onToggleScreenShare: () => void | Promise<void>;
   onReturnToRoom?: () => void;
@@ -103,6 +104,7 @@ export function useStudyPiP({
   localIdentity,
   isCameraEnabled,
   isScreenShareEnabled,
+  isBackgrounded = false,
   onToggleCamera,
   onToggleScreenShare,
   onReturnToRoom,
@@ -115,6 +117,12 @@ export function useStudyPiP({
   const pipWindowRef = useRef<Window | null>(null);
   const intervalRef = useRef<number | null>(null);
   const attachedTracksRef = useRef<AttachedEntry[]>([]);
+  const openedAutomaticallyRef = useRef(false);
+  const isBackgroundedRef = useRef(isBackgrounded);
+
+  useEffect(() => {
+    isBackgroundedRef.current = isBackgrounded;
+  }, [isBackgrounded]);
 
   const domRefs = useRef<{
     stage: HTMLDivElement | null;
@@ -364,6 +372,7 @@ export function useStudyPiP({
       videoRef.current.srcObject = null;
     }
     pipWindowRef.current = null;
+    openedAutomaticallyRef.current = false;
     domRefs.current = {
       stage: null,
       videoLayer: null,
@@ -768,18 +777,111 @@ export function useStudyPiP({
     syncPiPVideos,
   ]);
 
-  const openPiP = useCallback(async () => {
-    if (!isSupported) return false;
-    if (pipWindowRef.current && !pipWindowRef.current.closed) {
-      pipWindowRef.current.focus();
+  const openPiP = useCallback(
+    async (options?: { auto?: boolean }) => {
+      if (!isSupported) return false;
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        if (!options?.auto) {
+          openedAutomaticallyRef.current = false;
+          pipWindowRef.current.focus();
+        }
+        return true;
+      }
+      if (document.pictureInPictureElement) {
+        if (!options?.auto) {
+          openedAutomaticallyRef.current = false;
+        }
+        return true;
+      }
+      openedAutomaticallyRef.current = Boolean(options?.auto);
+      await togglePiP();
       return true;
+    },
+    [isSupported, togglePiP],
+  );
+
+  // Keep OS / Browser MediaSession metadata synced with room name & Pomodoro timer
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof MediaMetadata === 'undefined') return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: timerText
+          ? `${isBreakPhase ? 'Break' : 'Focus'} ${timerText} · ${roomName}`
+          : roomName,
+        artist: 'THD StudyRoom',
+      });
+    } catch {
+      // Ignore MediaMetadata errors on unsupported browsers
     }
-    if (document.pictureInPictureElement) {
-      return true;
+  }, [roomName, timerText, isBreakPhase]);
+
+  // 1) Official Chromium Automatic Picture-in-Picture (Google Meet style on tab switch / occlusion
+  //    whenever camera or microphone capture is active via getUserMedia).
+  useEffect(() => {
+    if (!isSupported || typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return;
     }
-    await togglePiP();
-    return true;
-  }, [isSupported, togglePiP]);
+    const action = 'enterpictureinpicture' as MediaSessionAction;
+    try {
+      navigator.mediaSession.setActionHandler(action, () => {
+        void openPiP({ auto: true });
+      });
+      return () => {
+        try {
+          navigator.mediaSession.setActionHandler(action, null);
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      // Browser does not support 'enterpictureinpicture' MediaSession action
+      return;
+    }
+  }, [isSupported, openPiP]);
+
+  // 2) Window minimize / tab-hide fallback when transient user activation is active,
+  //    plus auto-docking when returning to the visible StudyRoom tab.
+  useEffect(() => {
+    if (!isSupported || typeof document === 'undefined') return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        const alreadyOpen =
+          Boolean(pipWindowRef.current && !pipWindowRef.current.closed) ||
+          Boolean(document.pictureInPictureElement);
+        if (alreadyOpen) return;
+
+        // If user clicked in the room recently (transient user activation still valid),
+        // we can pop out PiP immediately on window minimize even when camera & mic are off.
+        const ua = (
+          navigator as Navigator & { userActivation?: { isActive: boolean } }
+        ).userActivation;
+        if (ua?.isActive) {
+          void openPiP({ auto: true });
+        }
+      } else if (document.visibilityState === 'visible') {
+        // Auto-dock back into the full room when returning, unless backgrounded in the Lobby
+        // or manually popped out by the user.
+        if (openedAutomaticallyRef.current && !isBackgroundedRef.current) {
+          if (pipWindowRef.current && !pipWindowRef.current.closed) {
+            pipWindowRef.current.close();
+          } else if (
+            document.pictureInPictureElement &&
+            document.pictureInPictureElement === videoRef.current
+          ) {
+            void document.exitPictureInPicture().catch(() => {});
+          }
+          stopLoop();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isSupported, openPiP, stopLoop]);
 
   useEffect(() => {
     return () => {
