@@ -136,8 +136,8 @@ const PUBLIC_ANON_EVENTS = new Set<AnalyticsEventName>([
 ]);
 
 /**
- * Non-blocking, cookieless first-party event logger.
- * Never throws or delays user interactions.
+ * Non-blocking, cookieless, 100% anonymous first-party event counter (DSGVO / § 25 TDDDG safe).
+ * Never sends or stores `user_id`, IP addresses, or device cookies.
  */
 export function trackEvent(
   eventName: AnalyticsEventName,
@@ -150,15 +150,16 @@ export function trackEvent(
     seenDedupeKeys.add(options.dedupeKey);
   }
 
-  const userId = options.userId ?? null;
-  // Pre-auth funnel events from logged-out visitors must keep user_id null per RLS
-  if (!userId && !PUBLIC_ANON_EVENTS.has(eventName)) {
+  // Only send authenticated in-app events when a signed-in user session is active,
+  // while stripping userId completely so the stored row is 100% anonymous (user_id = null).
+  const isSignedIn = Boolean(options.userId);
+  if (!isSignedIn && !PUBLIC_ANON_EVENTS.has(eventName)) {
     return;
   }
 
   const payload = {
     event_name: eventName,
-    user_id: userId,
+    user_id: null,
     room_slug: options.roomSlug ?? null,
     source: getSessionTrafficSource(),
     device_type: getDeviceType(),

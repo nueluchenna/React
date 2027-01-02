@@ -22,6 +22,7 @@ import {
   PictureInPicture2,
   RefreshCw,
   Share2,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Target,
@@ -41,7 +42,6 @@ import { Footer } from '@/components/Footer';
 
 type TimeWindow = 'today' | '7d' | '30d' | 'all';
 type ChartMetric = 'minutes' | 'students' | 'opens';
-type StudentSort = 'active' | 'invites' | 'newest';
 
 const TIME_WINDOW_OPTIONS: { id: TimeWindow; label: string }[] = [
   { id: 'today', label: 'Today' },
@@ -71,7 +71,7 @@ const FEATURE_CATALOG: {
   {
     event: 'invite_clicked',
     label: 'Invite / Share Link Copied',
-    hint: 'Students inviting classmates from a room',
+    hint: 'Students sharing a room link with classmates',
     icon: Share2,
   },
   {
@@ -113,7 +113,7 @@ const FEATURE_CATALOG: {
   {
     event: 'chat_message_sent',
     label: 'Break / Breakout Chat Messages',
-    hint: 'Count only — message text is never saved',
+    hint: 'Anonymous count only — message text is never saved',
     icon: MessageSquare,
   },
   {
@@ -251,7 +251,6 @@ export function AdminUsagePage() {
 
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('7d');
   const [chartMetric, setChartMetric] = useState<ChartMetric>('minutes');
-  const [studentSort, setStudentSort] = useState<StudentSort>('active');
   const [copiedCampaign, setCopiedCampaign] = useState<string | null>(null);
 
   const [profiles, setProfiles] = useState<
@@ -277,7 +276,7 @@ export function AdminUsagePage() {
       supabase.from('rooms').select('*'),
       supabase
         .from('room_sessions')
-        .select('*')
+        .select('id, room_id, user_id, current_goal, goal_completed, course_tag, joined_at, left_at')
         .order('joined_at', { ascending: false })
         .limit(5000),
       supabase
@@ -306,7 +305,6 @@ export function AdminUsagePage() {
     setProfiles(profilesRes.data ?? []);
     setRooms(roomsRes.data ?? []);
     setAllSessions(sessionsRes.data ?? []);
-    // Gracefully tolerate missing analytics_events / reports if migration hasn't propagated
     setEvents(eventsRes.error ? [] : (eventsRes.data ?? []));
     setReports(reportsRes.error ? [] : (reportsRes.data ?? []));
     setLastRefreshed(new Date());
@@ -348,7 +346,6 @@ export function AdminUsagePage() {
     const verifiedProfiles = profiles.filter((p) => Boolean(p.display_name?.trim()));
     const pendingProfiles = profiles.filter((p) => !p.display_name?.trim());
 
-    // Filter sessions & events for the active time window
     const windowSessions = allSessions.filter(
       (s) => new Date(s.joined_at).getTime() >= windowStartMs,
     );
@@ -363,21 +360,16 @@ export function AdminUsagePage() {
       return s.left_at ? raw : Math.min(raw, MAX_SINGLE_SESSION_MINUTES);
     };
 
-    // --- Windowed Study & Goal Metrics ---
+    // --- Windowed Aggregate Study & Goal Metrics ---
     let windowMinutes = 0;
     let goalsSetCount = 0;
     let goalsCompletedCount = 0;
     const windowUsers = new Set<string>();
-    const sessionsPerUserInWindow = new Map<string, number>();
 
     for (const s of windowSessions) {
       const mins = getBoundedMinutes(s);
       windowMinutes += mins;
       windowUsers.add(s.user_id);
-      sessionsPerUserInWindow.set(
-        s.user_id,
-        (sessionsPerUserInWindow.get(s.user_id) ?? 0) + 1,
-      );
       if (s.current_goal?.trim()) {
         goalsSetCount += 1;
         if (s.goal_completed) goalsCompletedCount += 1;
@@ -387,7 +379,7 @@ export function AdminUsagePage() {
       }
     }
 
-    // All-time repeat student rate (students who returned for 2+ sessions)
+    // Aggregate repeat student rate (% of students who returned for 2+ sessions)
     const allTimeSessionsPerUser = new Map<string, number>();
     for (const s of allSessions) {
       allTimeSessionsPerUser.set(
@@ -417,38 +409,14 @@ export function AdminUsagePage() {
       (p) => new Date(p.created_at).getTime() >= windowStartMs,
     ).length;
 
-    // --- Event Counts & Funnel ---
+    // --- Anonymous Event Counts & Funnel ---
     const eventCounts = new Map<string, number>();
-    const eventUniqueUsers = new Map<string, Set<string>>();
     const sourceCounts = new Map<string, number>();
     const deviceCounts = new Map<string, number>();
-    const invitesByUser = new Map<string, number>();
-    const featuresByUser = new Map<string, Set<string>>();
 
     for (const ev of windowEvents) {
       eventCounts.set(ev.event_name, (eventCounts.get(ev.event_name) ?? 0) + 1);
 
-      if (ev.user_id) {
-        let uSet = eventUniqueUsers.get(ev.event_name);
-        if (!uSet) {
-          uSet = new Set();
-          eventUniqueUsers.set(ev.event_name, uSet);
-        }
-        uSet.add(ev.user_id);
-
-        let fSet = featuresByUser.get(ev.user_id);
-        if (!fSet) {
-          fSet = new Set();
-          featuresByUser.set(ev.user_id, fSet);
-        }
-        fSet.add(ev.event_name);
-      }
-
-      if (ev.event_name === 'invite_clicked' && ev.user_id) {
-        invitesByUser.set(ev.user_id, (invitesByUser.get(ev.user_id) ?? 0) + 1);
-      }
-
-      // Count acquisition source & device on entry views
       if (
         ev.event_name === 'landing_view' ||
         ev.event_name === 'invite_preview_view' ||
@@ -475,7 +443,6 @@ export function AdminUsagePage() {
       windowNewVerified,
     );
     const inviteClicks = eventCounts.get('invite_clicked') ?? 0;
-    const uniqueInviters = invitesByUser.size;
 
     const totalDeviceViews = Array.from(deviceCounts.values()).reduce((a, b) => a + b, 0);
     const mobilePct =
@@ -487,7 +454,7 @@ export function AdminUsagePage() {
           )
         : 0;
 
-    // --- 14-Day Daily Trend (Always 14 days for visual context) ---
+    // --- 14-Day Daily Trend ---
     const dailyBuckets: {
       key: string;
       shortLabel: string;
@@ -548,7 +515,7 @@ export function AdminUsagePage() {
       opens: b.opens,
     }));
 
-    // --- Room Popularity Breakdown (in selected window) ---
+    // --- Room Popularity Breakdown ---
     const roomAgg = new Map<
       string,
       {
@@ -557,6 +524,7 @@ export function AdminUsagePage() {
         minutes: number;
         users: Set<string>;
         inviteOpens: number;
+        inviteShares: number;
       }
     >();
     for (const r of rooms) {
@@ -566,6 +534,7 @@ export function AdminUsagePage() {
         minutes: 0,
         users: new Set(),
         inviteOpens: 0,
+        inviteShares: 0,
       });
     }
     for (const s of windowSessions) {
@@ -577,11 +546,14 @@ export function AdminUsagePage() {
       }
     }
     for (const ev of windowEvents) {
-      if (ev.event_name === 'invite_preview_view' && ev.room_slug) {
+      if (ev.room_slug) {
         const r = roomsBySlug.get(ev.room_slug);
         if (r) {
           const entry = roomAgg.get(r.id);
-          if (entry) entry.inviteOpens += 1;
+          if (entry) {
+            if (ev.event_name === 'invite_preview_view') entry.inviteOpens += 1;
+            if (ev.event_name === 'invite_clicked') entry.inviteShares += 1;
+          }
         }
       }
     }
@@ -594,68 +566,24 @@ export function AdminUsagePage() {
       }))
       .sort((a, b) => b.minutes - a.minutes || b.sessions - a.sessions);
 
-    // --- Student Leaderboard (Who is studying, completing goals & sharing invites) ---
-    const studentMap = new Map<
-      string,
-      {
-        profile: Pick<Profile, 'id' | 'display_name' | 'degree_program' | 'created_at'>;
-        minutes: number;
-        sessions: number;
-        goalsCompleted: number;
-        invites: number;
-        lastSeenIso: string;
-        isLiveNow: boolean;
-        features: string[];
-      }
-    >();
-
-    for (const p of verifiedProfiles) {
-      studentMap.set(p.id, {
-        profile: p,
-        minutes: 0,
-        sessions: 0,
-        goalsCompleted: 0,
-        invites: invitesByUser.get(p.id) ?? 0,
-        lastSeenIso: p.created_at,
-        isLiveNow: false,
-        features: Array.from(featuresByUser.get(p.id) ?? []),
-      });
-    }
-
+    // --- Top Studied Courses / Tags (Aggregated, Anonymous) ---
+    const tagCounts = new Map<string, { label: string; count: number }>();
     for (const s of windowSessions) {
-      const entry = studentMap.get(s.user_id);
-      if (!entry) continue;
-      entry.sessions += 1;
-      entry.minutes += getBoundedMinutes(s);
-      if (s.goal_completed) entry.goalsCompleted += 1;
-      if (!s.left_at && nowMs - new Date(s.joined_at).getTime() < 6 * 3600_000) {
-        entry.isLiveNow = true;
-      }
-      const candidateIso = s.left_at ?? s.joined_at;
-      if (candidateIso > entry.lastSeenIso) {
-        entry.lastSeenIso = candidateIso;
+      const rawTag = s.course_tag?.trim();
+      if (!rawTag) continue;
+      const lower = rawTag.toLowerCase();
+      const existing = tagCounts.get(lower);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        tagCounts.set(lower, { label: rawTag, count: 1 });
       }
     }
+    const topCourseTags = Array.from(tagCounts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
 
-    const studentRows = Array.from(studentMap.values()).map((row) => ({
-      ...row,
-      minutes: Math.round(row.minutes),
-    }));
-
-    studentRows.sort((a, b) => {
-      if (studentSort === 'invites') {
-        return b.invites - a.invites || b.minutes - a.minutes;
-      }
-      if (studentSort === 'newest') {
-        return (
-          new Date(b.profile.created_at).getTime() -
-          new Date(a.profile.created_at).getTime()
-        );
-      }
-      return b.minutes - a.minutes || b.sessions - a.sessions;
-    });
-
-    // --- Recent Chronological Activity Feed (combining events + sessions) ---
+    // --- Anonymous Chronological Activity Feed (Zero student names or personal goals) ---
     interface FeedItem {
       key: string;
       timestamp: string;
@@ -667,11 +595,7 @@ export function AdminUsagePage() {
 
     const feedItems: FeedItem[] = [];
 
-    for (const ev of events.slice(0, 40)) {
-      const actor = ev.user_id ? profilesById.get(ev.user_id) : null;
-      const actorName = actor?.display_name
-        ? `${actor.display_name}${actor.degree_program ? ` (${actor.degree_program})` : ''}`
-        : 'Visitor';
+    for (const ev of events.slice(0, 35)) {
       const roomName = ev.room_slug
         ? (roomsBySlug.get(ev.room_slug)?.name ?? ev.room_slug)
         : null;
@@ -682,7 +606,7 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} opened ${roomName ?? 'a room'} invite link`,
+          title: `Shared invite link opened for ${roomName ?? 'a room'}`,
           detail: `Source: ${srcLabel} · ${devLabel}`,
           badge: 'Invite Open',
           tone: 'blue',
@@ -691,7 +615,7 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} viewed the Landing Page`,
+          title: `Landing Page opened`,
           detail: `Source: ${srcLabel} · ${devLabel}`,
           badge: 'Page Open',
           tone: 'neutral',
@@ -700,8 +624,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `Login code requested (${roomName ? `from ${roomName} preview` : 'Sign-in page'})`,
-          detail: `Source: ${srcLabel} · ${devLabel}`,
+          title: `THD login code requested`,
+          detail: `${roomName ? `From ${roomName} preview` : 'From sign-in page'} · ${srcLabel}`,
           badge: 'OTP Sent',
           tone: 'amber',
         });
@@ -709,8 +633,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} finished student profile setup`,
-          detail: `New verified THD student`,
+          title: `New THD student completed onboarding`,
+          detail: `Source: ${srcLabel} · ${devLabel}`,
           badge: 'New Student',
           tone: 'teal',
         });
@@ -718,8 +642,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} shared an Invite link${roomName ? ` for ${roomName}` : ''}`,
-          detail: `Copied share message with ?ref=invite`,
+          title: `Invite link copied${roomName ? ` in ${roomName}` : ''}`,
+          detail: `Anonymous share event (?ref=invite)`,
           badge: 'Shared Invite',
           tone: 'teal',
         });
@@ -727,8 +651,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} checked off their study goal`,
-          detail: roomName ? `In ${roomName}` : 'Completed session goal',
+          title: `Study goal checked off${roomName ? ` in ${roomName}` : ''}`,
+          detail: `Completed session task`,
           badge: 'Goal Done',
           tone: 'teal',
         });
@@ -736,8 +660,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} popped out Picture-in-Picture`,
-          detail: roomName ? `Floating ${roomName}` : 'Floating mini-window',
+          title: `Picture-in-Picture pop-out opened`,
+          detail: roomName ? `Room: ${roomName}` : 'Floating mini-window',
           badge: 'PiP',
           tone: 'blue',
         });
@@ -745,8 +669,8 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} started 1080p screen sharing`,
-          detail: roomName ? `In ${roomName}` : 'Live screen share',
+          title: `1080p screen share started`,
+          detail: roomName ? `Room: ${roomName}` : 'Live screen share',
           badge: 'Screen Share',
           tone: 'blue',
         });
@@ -754,7 +678,7 @@ export function AdminUsagePage() {
         feedItems.push({
           key: `ev-${ev.id}`,
           timestamp: ev.created_at,
-          title: `${actorName} hopped to ${roomName ?? 'Breakout'}`,
+          title: `Student hopped into ${roomName ?? 'Breakout Room'}`,
           detail: '1-click room switch',
           badge: 'Room Hop',
           tone: 'neutral',
@@ -762,24 +686,18 @@ export function AdminUsagePage() {
       }
     }
 
-    for (const s of allSessions.slice(0, 25)) {
-      const actor = profilesById.get(s.user_id);
-      const actorName = actor?.display_name
-        ? `${actor.display_name}${actor.degree_program ? ` (${actor.degree_program})` : ''}`
-        : 'THD Student';
+    for (const s of allSessions.slice(0, 20)) {
+      const degree = profilesById.get(s.user_id)?.degree_program;
       const rName = roomsById.get(s.room_id)?.name ?? 'Study Room';
       const mins = Math.round(getBoundedMinutes(s));
-      const goalInfo = s.current_goal?.trim()
-        ? `${s.goal_completed ? '✓ ' : 'Goal: '}${s.current_goal.trim()}`
-        : 'Open discussion / no goal set';
 
       feedItems.push({
         key: `sess-${s.id}`,
         timestamp: s.joined_at,
-        title: `${actorName} joined ${rName}`,
-        detail: `${goalInfo}${s.course_tag ? ` · ${s.course_tag}` : ''} · ${
-          s.left_at ? `${mins}m session` : 'Live / open'
-        }`,
+        title: `THD student${degree ? ` (${degree})` : ''} joined ${rName}`,
+        detail: `${s.course_tag ? `Tag: ${s.course_tag} · ` : ''}${
+          s.goal_completed ? 'Goal completed · ' : ''
+        }${s.left_at ? `${mins}m session` : 'Currently active'}`,
         badge: s.left_at ? `${mins}m` : 'Live',
         tone: s.left_at ? 'neutral' : 'teal',
       });
@@ -819,7 +737,7 @@ export function AdminUsagePage() {
       todaySignups + todayPendingSignups,
     );
 
-    // Degree breakdown (all verified students)
+    // Degree breakdown (aggregated counts only)
     const degreeCounts = new Map<string, number>();
     for (const p of verifiedProfiles) {
       const key = p.degree_program?.trim() || 'Other';
@@ -827,17 +745,14 @@ export function AdminUsagePage() {
     }
     const degreeBreakdown = Array.from(degreeCounts.entries()).sort((a, b) => b[1] - a[1]);
 
-    // Sorted traffic sources
     const sourceBreakdown = Array.from(sourceCounts.entries()).sort((a, b) => b[1] - a[1]);
 
-    // Feature usage rows
     const featureRows = FEATURE_CATALOG.map((item) => ({
       ...item,
       totalCount:
         item.event === 'goal_completed'
           ? Math.max(eventCounts.get(item.event) ?? 0, goalsCompletedCount)
           : (eventCounts.get(item.event) ?? 0),
-      uniqueUsers: eventUniqueUsers.get(item.event)?.size ?? 0,
     }));
 
     return {
@@ -850,7 +765,6 @@ export function AdminUsagePage() {
       windowSessionsCount: windowSessions.length,
       windowActiveStudents: windowUsers.size,
       avgSessionMinutes,
-      goalsSetCount,
       goalsCompletedCount,
       goalCompletionPct,
       repeatStudentsCount,
@@ -859,20 +773,17 @@ export function AdminUsagePage() {
       totalPageOpens,
       landingViews,
       invitePreviewViews,
-      loginViews,
       otpRequested,
       onboardedInWindow,
       inviteClicks,
-      uniqueInviters,
       mobilePct,
       totalDeviceViews,
-      deviceCounts,
       sourceBreakdown,
       dailySeries,
       roomBreakdown,
+      topCourseTags,
       featureRows,
-      studentRows,
-      recentFeed: feedItems.slice(0, 22),
+      recentFeed: feedItems.slice(0, 20),
       degreeBreakdown,
       monthMinutes: Math.round(monthMinutes),
       monthHours,
@@ -885,7 +796,7 @@ export function AdminUsagePage() {
       profilesById,
       roomsById,
     };
-  }, [profiles, rooms, allSessions, events, timeWindow, studentSort, statsByRoomId]);
+  }, [profiles, rooms, allSessions, events, timeWindow, statsByRoomId]);
 
   if (!isAdmin) {
     return <Navigate to="/" replace />;
@@ -931,9 +842,7 @@ export function AdminUsagePage() {
     {
       label: '6. Shared an Invite Link',
       value: dashboard.inviteClicks,
-      note: `${dashboard.uniqueInviters} ${
-        dashboard.uniqueInviters === 1 ? 'student' : 'students'
-      } invited classmates`,
+      note: `${dashboard.invitePreviewViews} shared room preview opens`,
     },
   ];
   const maxFunnelVal = Math.max(1, ...funnelSteps.map((s) => s.value));
@@ -971,7 +880,7 @@ export function AdminUsagePage() {
             </div>
 
             <p className="text-xs font-semibold uppercase tracking-wider text-[#526077] pt-1">
-              Founder Overview &amp; Product Analytics
+              Founder Overview &amp; Anonymous Product KPIs
             </p>
             <h1 className="text-3xl sm:text-4xl font-display font-extrabold tracking-tight text-[#0B1221]">
               THD StudyRoom Pulse
@@ -1010,6 +919,16 @@ export function AdminUsagePage() {
               Refresh
             </button>
           </div>
+        </section>
+
+        {/* Privacy-by-Design DSGVO Guarantee Callout */}
+        <section className="rounded-3xl bg-[#F0FDFA] px-5 py-3.5 flex items-center gap-3">
+          <ShieldCheck className="w-5 h-5 text-[#0D9488] shrink-0" />
+          <p className="text-xs sm:text-sm font-medium text-[#0F766E]">
+            <strong>DSGVO Privacy-by-Design:</strong> All product &amp; link counters below are{' '}
+            <strong>100% anonymous totals</strong> — zero cookies, zero IP addresses, and never
+            linked to individual student names.
+          </p>
         </section>
 
         {error && (
@@ -1090,10 +1009,9 @@ export function AdminUsagePage() {
               {dashboard.inviteClicks}
             </p>
             <p className="text-xs text-[#526077] leading-relaxed tabular-nums">
-              Shared by <strong className="text-[#0B1221]">{dashboard.uniqueInviters}</strong>{' '}
-              {dashboard.uniqueInviters === 1 ? 'student' : 'students'} →{' '}
-              <strong className="text-[#0B1221]">{dashboard.invitePreviewViews}</strong> link
-              opens
+              Invite copies →{' '}
+              <strong className="text-[#0B1221]">{dashboard.invitePreviewViews}</strong> shared
+              room link opens
             </p>
           </div>
         </section>
@@ -1177,7 +1095,6 @@ export function AdminUsagePage() {
 
         {/* 3. Conversion Funnel + Acquisition Sources & Campaign Links */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Funnel */}
           <div className="lg:col-span-7 bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
@@ -1219,7 +1136,6 @@ export function AdminUsagePage() {
             </div>
           </div>
 
-          {/* Traffic Sources & 1-Click Shareable Attribution Links */}
           <div className="lg:col-span-5 bg-[#F4F6F9] rounded-3xl p-6 flex flex-col justify-between gap-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1237,8 +1153,8 @@ export function AdminUsagePage() {
 
               {dashboard.sourceBreakdown.length === 0 ? (
                 <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] text-xs text-[#526077] leading-relaxed">
-                  Link source tracking is now live! Opens from LinkedIn, Instagram, WhatsApp, and
-                  in-room Invite links will appear here automatically.
+                  Anonymous source attribution is active! Opens from LinkedIn, Instagram, WhatsApp,
+                  and in-room Invite links appear here automatically.
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1257,6 +1173,24 @@ export function AdminUsagePage() {
                   ))}
                 </div>
               )}
+
+              {dashboard.topCourseTags.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7C8BA1]">
+                    Most Studied Subjects ({TIME_WINDOW_OPTIONS.find((o) => o.id === timeWindow)?.label})
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dashboard.topCourseTags.map((tag) => (
+                      <span
+                        key={tag.label}
+                        className="px-3 py-1 rounded-full bg-white text-xs font-semibold text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)] tabular-nums"
+                      >
+                        {tag.label} · {tag.count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 1-Click Attribution Links for Posts */}
@@ -1266,7 +1200,7 @@ export function AdminUsagePage() {
                   Trackable Post Links (Cookieless)
                 </p>
                 <p className="text-[11px] text-[#7C8BA1]">
-                  Use these in your bio or posts to see exact clicks per platform:
+                  Use these in your bio or posts to see anonymous clicks per platform:
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1306,9 +1240,8 @@ export function AdminUsagePage() {
           </div>
         </section>
 
-        {/* 4. Room Popularity + Feature Adoption */}
+        {/* 4. Room Popularity + Feature Adoption (Anonymous Totals) */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Room Popularity */}
           <div className="lg:col-span-6 bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
@@ -1342,6 +1275,7 @@ export function AdminUsagePage() {
                       {item.sessions} {item.sessions === 1 ? 'session' : 'sessions'} ·{' '}
                       {item.uniqueStudents}{' '}
                       {item.uniqueStudents === 1 ? 'student' : 'students'}
+                      {item.inviteShares > 0 ? ` · ${item.inviteShares} invites copied` : ''}
                       {item.inviteOpens > 0 ? ` · ${item.inviteOpens} link opens` : ''}
                     </p>
                   </div>
@@ -1354,14 +1288,13 @@ export function AdminUsagePage() {
             </div>
           </div>
 
-          {/* Feature Usage */}
           <div className="lg:col-span-6 bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 <Target className="w-4 h-4 text-[#0D9488]" />
-                What Actions People Take
+                Anonymous Feature Totals
               </span>
-              <span className="text-xs font-semibold text-[#7C8BA1]">In-App Events</span>
+              <span className="text-xs font-semibold text-[#7C8BA1]">Zero User IDs</span>
             </div>
 
             <div className="space-y-2">
@@ -1384,16 +1317,9 @@ export function AdminUsagePage() {
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-sm font-display font-extrabold text-[#0B1221]">
-                        {feat.totalCount}
-                      </p>
-                      {feat.uniqueUsers > 0 && (
-                        <p className="text-[10px] text-[#7C8BA1]">
-                          {feat.uniqueUsers} {feat.uniqueUsers === 1 ? 'student' : 'students'}
-                        </p>
-                      )}
-                    </div>
+                    <span className="text-sm font-display font-extrabold text-[#0B1221] shrink-0 tabular-nums">
+                      {feat.totalCount}
+                    </span>
                   </div>
                 );
               })}
@@ -1401,126 +1327,15 @@ export function AdminUsagePage() {
           </div>
         </section>
 
-        {/* 5. Student Directory: Who Studies, Completes Goals & Shares Invites */}
-        <section className="bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
-                <Users className="w-4 h-4 text-[#2563EB]" />
-                THD Student Activity &amp; Inviters ({dashboard.studentRows.length})
-              </span>
-              <p className="text-xs text-[#7C8BA1] mt-0.5">
-                See who is studying, completing goals, using PiP/Screen Share, and inviting
-                friends.
-              </p>
-            </div>
-
-            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white self-start sm:self-auto">
-              {(
-                [
-                  { id: 'active', label: 'Most Study Time' },
-                  { id: 'invites', label: 'Top Inviters' },
-                  { id: 'newest', label: 'Newest Joined' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStudentSort(tab.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                    studentSort === tab.id
-                      ? 'bg-[#EBF0F5] text-[#0B1221]'
-                      : 'text-[#526077] hover:text-[#0B1221]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {dashboard.studentRows.length === 0 ? (
-            <p className="text-xs text-[#7C8BA1]">No onboarded students yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {dashboard.studentRows.slice(0, 15).map((row) => (
-                <div
-                  key={row.profile.id}
-                  className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-[#F4F6F9] flex items-center justify-center font-display font-bold text-xs text-[#0B1221] shrink-0">
-                      {(row.profile.display_name ?? 'S').slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-bold text-[#0B1221] truncate">
-                          {row.profile.display_name}
-                        </p>
-                        {row.profile.degree_program && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold">
-                            {row.profile.degree_program}
-                          </span>
-                        )}
-                        {row.isLiveNow && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[10px] font-semibold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488]" />
-                            Live now
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#7C8BA1] tabular-nums">
-                        Joined{' '}
-                        {new Date(row.profile.created_at).toLocaleDateString([], {
-                          month: 'short',
-                          day: 'numeric',
-                        })}{' '}
-                        · Last active {formatRelativeTime(row.lastSeenIso, dashboard.nowMs)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                    <span className="px-3 py-1 rounded-full bg-[#F4F6F9] font-semibold text-[#0B1221]">
-                      {formatFocusDuration(row.minutes)} · {row.sessions}{' '}
-                      {row.sessions === 1 ? 'join' : 'joins'}
-                    </span>
-                    {row.goalsCompleted > 0 && (
-                      <span className="px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] font-semibold">
-                        ✓ {row.goalsCompleted} {row.goalsCompleted === 1 ? 'goal' : 'goals'}
-                      </span>
-                    )}
-                    {row.invites > 0 && (
-                      <span className="px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-semibold">
-                        {row.invites} {row.invites === 1 ? 'invite' : 'invites'}
-                      </span>
-                    )}
-                    {row.features.includes('pip_opened') && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#EBF0F5] text-[#526077] text-[10px] font-semibold">
-                        PiP
-                      </span>
-                    )}
-                    {row.features.includes('screen_share_started') && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#EBF0F5] text-[#526077] text-[10px] font-semibold">
-                        Screen
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 6. Recent Live Activity Feed + Degree Program Breakdown */}
+        {/* 5. Anonymous Live Activity Feed + Degree Program Breakdown & Moderation */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7 bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
                 <Activity className="w-4 h-4 text-[#0D9488]" />
-                Recent Live Activity Stream
+                Anonymous Activity Stream
               </span>
-              <span className="text-xs text-[#7C8BA1]">Latest opens, joins &amp; shares</span>
+              <span className="text-xs text-[#7C8BA1]">No names or personal goals</span>
             </div>
 
             {dashboard.recentFeed.length === 0 ? (
@@ -1566,7 +1381,7 @@ export function AdminUsagePage() {
           </div>
 
           <div className="lg:col-span-5 space-y-5">
-            {/* Degree Program Breakdown */}
+            {/* Aggregated Degree Program Breakdown */}
             <div className="bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
@@ -1597,7 +1412,7 @@ export function AdminUsagePage() {
               )}
             </div>
 
-            {/* Moderation / Safety Reports */}
+            {/* Moderation / Safety Reports (Art. 6(1)(f) DSGVO Abuse Prevention) */}
             <div className="bg-[#F4F6F9] rounded-3xl p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
@@ -1651,7 +1466,7 @@ export function AdminUsagePage() {
           </div>
         </section>
 
-        {/* 7. Infrastructure & Free-Tier Health */}
+        {/* 6. Infrastructure & Free-Tier Health */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#526077]">
