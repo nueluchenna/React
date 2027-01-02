@@ -6,6 +6,7 @@ export type Profile = {
   display_name: string | null;
   degree_program: string | null;
   default_camera_on: boolean;
+  show_streak_badge?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -53,6 +54,7 @@ export type Database = {
           display_name?: string | null;
           degree_program?: string | null;
           default_camera_on?: boolean;
+          show_streak_badge?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -60,6 +62,7 @@ export type Database = {
           display_name?: string | null;
           degree_program?: string | null;
           default_camera_on?: boolean;
+          show_streak_badge?: boolean;
           updated_at?: string;
         };
         Relationships: [];

@@ -7,6 +7,27 @@ interface ProfileUpdatePayload {
   display_name: string;
   degree_program: string;
   default_camera_on: boolean;
+  show_streak_badge?: boolean;
+}
+
+const STREAK_PREF_STORAGE_KEY = 'thd-show-streak-badge';
+
+function readLocalStreakPref(): boolean {
+  try {
+    const raw = localStorage.getItem(STREAK_PREF_STORAGE_KEY);
+    if (raw === 'false') return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return true;
+}
+
+function writeLocalStreakPref(value: boolean): void {
+  try {
+    localStorage.setItem(STREAK_PREF_STORAGE_KEY, String(value));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 interface AuthState {
@@ -77,7 +98,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
 
-    set({ profile: data, loadingProfile: false });
+    set({
+      profile: data
+        ? {
+            ...data,
+            show_streak_badge:
+              typeof data.show_streak_badge === 'boolean'
+                ? data.show_streak_badge
+                : readLocalStreakPref(),
+          }
+        : null,
+      loadingProfile: false,
+    });
   },
 
   updateProfile: async (payload: ProfileUpdatePayload) => {
@@ -86,26 +118,56 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { error: 'Not signed in.' };
     }
 
-    const { data, error } = await supabase
+    const desiredStreakPref =
+      payload.show_streak_badge ?? get().profile?.show_streak_badge ?? readLocalStreakPref();
+    writeLocalStreakPref(desiredStreakPref);
+
+    const baseRow = {
+      id: user.id,
+      email: user.email.toLowerCase().trim(),
+      display_name: payload.display_name.trim(),
+      degree_program: payload.degree_program.trim(),
+      default_camera_on: payload.default_camera_on,
+    };
+
+    let { data, error } = await supabase
       .from('profiles')
       .upsert(
         {
-          id: user.id,
-          email: user.email.toLowerCase().trim(),
-          display_name: payload.display_name.trim(),
-          degree_program: payload.degree_program.trim(),
-          default_camera_on: payload.default_camera_on,
+          ...baseRow,
+          show_streak_badge: desiredStreakPref,
         },
         { onConflict: 'id' },
       )
       .select('*')
       .single();
 
+    // Graceful fallback if 004_add_streak_badge_pref.sql hasn't been run yet
+    if (error && error.message.toLowerCase().includes('show_streak_badge')) {
+      const retry = await supabase
+        .from('profiles')
+        .upsert(baseRow, { onConflict: 'id' })
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) {
       return { error: error.message };
     }
 
-    set({ profile: data });
+    set({
+      profile: data
+        ? {
+            ...data,
+            show_streak_badge:
+              typeof data.show_streak_badge === 'boolean'
+                ? data.show_streak_badge
+                : desiredStreakPref,
+          }
+        : null,
+    });
     return { error: null };
   },
 

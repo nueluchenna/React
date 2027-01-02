@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Camera, CameraOff, Check, Sparkles, X } from 'lucide-react';
+import { Camera, CameraOff, Check, Flame, Sparkles, X } from 'lucide-react';
 import { DEGREE_PROGRAMS } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -24,6 +24,7 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
   const [displayName, setDisplayName] = useState(defaultName);
   const [degreeProgram, setDegreeProgram] = useState(profile?.degree_program ?? 'AI');
   const [defaultCameraOn, setDefaultCameraOn] = useState(profile?.default_camera_on ?? false);
+  const [showStreakBadge, setShowStreakBadge] = useState(profile?.show_streak_badge ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +43,7 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
       display_name: trimmed,
       degree_program: degreeProgram,
       default_camera_on: defaultCameraOn,
+      show_streak_badge: showStreakBadge,
     });
     setSaving(false);
 
@@ -170,6 +172,48 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
               <span
                 className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
                   defaultCameraOn ? 'bg-[#0D9488] justify-end' : 'bg-[#CBD5E1] justify-start'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+              </span>
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold uppercase tracking-wider text-[#526077]">
+              Study Streak Badge
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowStreakBadge((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition cursor-pointer ${
+                showStreakBadge
+                  ? 'bg-[#FEF3C7]/70 text-[#0B1221]'
+                  : 'bg-[#F4F6F9] hover:bg-[#E9EEF5] text-[#0B1221]'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <Flame
+                  className={`w-5 h-5 shrink-0 ${
+                    showStreakBadge ? 'text-[#B45309]' : 'text-[#7C8BA1]'
+                  }`}
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[#0B1221]">
+                    {showStreakBadge
+                      ? 'Show streak badge in rooms'
+                      : 'Hide streak badge in rooms'}
+                  </p>
+                  <p className="text-xs text-[#526077]">
+                    Rest-day friendly (1 free day off per week). Your personal stats stay visible in
+                    the lobby either way.
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                  showStreakBadge ? 'bg-[#0D9488] justify-end' : 'bg-[#CBD5E1] justify-start'
                 }`}
               >
                 <span className="w-5 h-5 rounded-full bg-white shadow-sm" />

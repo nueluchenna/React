@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  Flame,
   Mic,
   MicOff,
   MoreHorizontal,
@@ -15,6 +16,7 @@ import {
   Target,
 } from 'lucide-react';
 import type { ActiveParticipantSession } from '@/hooks/useRoomSessions';
+import { useAuthStore } from '@/store/useAuthStore';
 
 interface ParticipantTileProps {
   participant: Participant;
@@ -72,12 +74,20 @@ export function ParticipantTile({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [menuOpen]);
 
+  const localProfile = useAuthStore((s) => s.profile);
   const displayName =
     sessionInfo?.profile?.display_name ||
     participant.name ||
     participant.identity.slice(0, 8);
   const degreeProgram =
     sessionInfo?.profile?.degree_program || parseDegreeFromMetadata(participant.metadata);
+
+  const showStreakBadge = isLocal
+    ? (localProfile?.show_streak_badge ?? sessionInfo?.profile?.show_streak_badge ?? true)
+    : (sessionInfo?.profile?.show_streak_badge ?? true);
+  const streakDays = sessionInfo?.stats?.streakDays ?? 0;
+  const todayPomodoros = sessionInfo?.stats?.todayPomodoros ?? 0;
+  const shouldRenderStreak = showStreakBadge && (streakDays >= 2 || todayPomodoros >= 1);
 
   const goal = sessionInfo?.session.current_goal?.trim() ?? '';
   const goalCompleted = sessionInfo?.session.goal_completed ?? false;
@@ -152,6 +162,23 @@ export function ParticipantTile({
           {degreeProgram && (
             <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[10px] font-semibold shrink-0">
               {degreeProgram}
+            </span>
+          )}
+          {shouldRenderStreak && (
+            <span
+              title={
+                streakDays >= 2
+                  ? `${streakDays}-day study streak · ${todayPomodoros} Pomodoro${todayPomodoros === 1 ? '' : 's'} today (rest-day friendly)`
+                  : `${todayPomodoros} Pomodoro${todayPomodoros === 1 ? '' : 's'} completed today`
+              }
+              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold tabular-nums shrink-0 ${
+                streakDays >= 2
+                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                  : 'bg-[#F0FDFA] text-[#0F766E]'
+              }`}
+            >
+              <Flame className="w-2.5 h-2.5 shrink-0" />
+              {streakDays >= 2 ? `${streakDays}d` : `${todayPomodoros} today`}
             </span>
           )}
         </div>

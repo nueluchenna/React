@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Profile, RoomSession } from '@/types/database';
+import { computeStudyStats, type UserStudyStats } from '@/lib/studyStats';
 
 export interface ActiveParticipantSession {
   session: RoomSession;
-  profile: Pick<Profile, 'id' | 'display_name' | 'degree_program'> | null;
+  profile: Pick<Profile, 'id' | 'display_name' | 'degree_program' | 'show_streak_badge'> | null;
+  stats?: UserStudyStats;
 }
 
 /**
- * Keeps the list of active room sessions (micro-goals, completion status, course tags)
- * synchronized via Supabase Realtime for all participants in a room.
+ * Keeps the list of active room sessions (study goals, completion status, course tags,
+ * and optional study streak stats) synchronized via Supabase Realtime.
  */
 export function useRoomSessions(roomId: string | null) {
   const [sessionsByUserId, setSessionsByUserId] = useState<
@@ -31,17 +33,52 @@ export function useRoomSessions(roomId: string | null) {
     const userIds = Array.from(new Set(sessions.map((s) => s.user_id)));
     let profilesById: Record<
       string,
-      Pick<Profile, 'id' | 'display_name' | 'degree_program'>
+      Pick<Profile, 'id' | 'display_name' | 'degree_program' | 'show_streak_badge'>
     > = {};
+    const statsByUserId: Record<string, UserStudyStats> = {};
 
     if (userIds.length > 0) {
-      const { data: profiles } = await supabase
+      let profileRes = await supabase
         .from('profiles')
-        .select('id, display_name, degree_program')
+        .select('id, display_name, degree_program, show_streak_badge')
         .in('id', userIds);
 
-      if (profiles) {
-        profilesById = Object.fromEntries(profiles.map((p) => [p.id, p]));
+      // Graceful fallback if 004_add_streak_badge_pref.sql hasn't been run yet
+      if (profileRes.error && profileRes.error.message.toLowerCase().includes('show_streak_badge')) {
+        const fallbackRes = await supabase
+          .from('profiles')
+          .select('id, display_name, degree_program')
+          .in('id', userIds);
+        if (fallbackRes.data) {
+          profilesById = Object.fromEntries(
+            fallbackRes.data.map((p) => [p.id, { ...p, show_streak_badge: true }]),
+          );
+        }
+      } else if (profileRes.data) {
+        profilesById = Object.fromEntries(profileRes.data.map((p) => [p.id, p]));
+      }
+
+      // Compute rest-day-friendly streak & today's Pomodoros for active participants
+      const sinceIso = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: historyRows } = await supabase
+        .from('room_sessions')
+        .select('user_id, joined_at, left_at')
+        .in('user_id', userIds)
+        .gte('joined_at', sinceIso)
+        .order('joined_at', { ascending: false })
+        .limit(1000);
+
+      if (historyRows) {
+        const grouped = new Map<string, { joined_at: string; left_at: string | null }[]>();
+        for (const row of historyRows) {
+          const list = grouped.get(row.user_id) ?? [];
+          list.push({ joined_at: row.joined_at, left_at: row.left_at });
+          grouped.set(row.user_id, list);
+        }
+        const nowMs = Date.now();
+        for (const uid of userIds) {
+          statsByUserId[uid] = computeStudyStats(grouped.get(uid) ?? [], nowMs);
+        }
       }
     }
 
@@ -52,6 +89,7 @@ export function useRoomSessions(roomId: string | null) {
         nextMap[session.user_id] = {
           session,
           profile: profilesById[session.user_id] ?? null,
+          stats: statsByUserId[session.user_id],
         };
       }
     }

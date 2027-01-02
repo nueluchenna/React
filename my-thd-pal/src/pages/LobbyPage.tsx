@@ -5,20 +5,26 @@ import {
   BookOpen,
   Clock,
   Coffee,
+  Eye,
+  EyeOff,
+  Flame,
   MessageSquare,
   Mic,
   MicOff,
   ShieldCheck,
+  Target,
   Users,
   VolumeX,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Room } from '@/types/database';
 import { calculatePomodoroState } from '@/lib/pomodoro';
+import { formatFocusDuration } from '@/lib/studyStats';
 import { FIXED_ROOM_SLUGS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
 import { useLobbyPresence } from '@/hooks/useRoomPresence';
+import { useMyStudyStats } from '@/hooks/useStudyStats';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { OnboardingModal } from '@/components/OnboardingModal';
@@ -26,7 +32,7 @@ import { PreJoinModal } from '@/components/PreJoinModal';
 
 export function LobbyPage() {
   const navigate = useNavigate();
-  const { profile, loadingProfile } = useAuthStore();
+  const { user, profile, loadingProfile, updateProfile } = useAuthStore();
   const { setPreJoinConfig } = useRoomStore();
 
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -34,9 +40,24 @@ export function LobbyPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [togglingBadge, setTogglingBadge] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const { statsByRoomId, totalOnline } = useLobbyPresence();
+  const { stats: myStats } = useMyStudyStats(user?.id ?? null);
+  const showStreakBadge = profile?.show_streak_badge ?? true;
+
+  const handleToggleBadgeVisibility = async () => {
+    if (!profile || togglingBadge) return;
+    setTogglingBadge(true);
+    await updateProfile({
+      display_name: profile.display_name ?? '',
+      degree_program: profile.degree_program ?? 'AI',
+      default_camera_on: profile.default_camera_on,
+      show_streak_badge: !showStreakBadge,
+    });
+    setTogglingBadge(false);
+  };
 
   const fetchRooms = useCallback(async () => {
     setLoadError(null);
@@ -132,6 +153,76 @@ export function LobbyPage() {
         <section className="bg-[#F0FDFA] rounded-3xl px-5 py-4 flex items-center gap-3">
           <ShieldCheck className="w-5 h-5 text-[#0D9488] shrink-0" />
           <p className="text-sm font-medium text-[#0F766E]">{PRIVACY_NOTICE}</p>
+        </section>
+
+        {/* Personal Daily Pomodoros & Rest-Day-Friendly Streak Strip */}
+        <section className="bg-[#F4F6F9] rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="bg-white rounded-2xl px-4 py-3 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
+                <Target className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                  Today
+                </p>
+                <p className="text-sm font-display font-extrabold text-[#0B1221] tabular-nums">
+                  {myStats.todayPomodoros}{' '}
+                  {myStats.todayPomodoros === 1 ? 'Pomodoro' : 'Pomodoros'}
+                  <span className="font-sans font-medium text-xs text-[#526077] ml-1.5">
+                    ({formatFocusDuration(myStats.todayFocusMinutes)})
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl px-4 py-3 shadow-[0_1px_2px_rgba(11,18,33,0.04)] flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shrink-0">
+                <Flame className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                  Study Streak
+                </p>
+                <p className="text-sm font-display font-extrabold text-[#0B1221] tabular-nums">
+                  {myStats.streakDays} {myStats.streakDays === 1 ? 'day' : 'days'}
+                  <span className="font-sans font-medium text-xs text-[#526077] ml-1.5">
+                    · 1 rest day/wk free
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {profile?.display_name && (
+            <button
+              type="button"
+              disabled={togglingBadge}
+              onClick={() => void handleToggleBadgeVisibility()}
+              title={
+                showStreakBadge
+                  ? 'Your streak badge is shown subtly on your tile in rooms — click to hide'
+                  : 'Your streak badge is hidden in rooms — click to show'
+              }
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer self-start sm:self-auto shrink-0 disabled:opacity-50 ${
+                showStreakBadge
+                  ? 'bg-white hover:bg-[#EBF0F5] text-[#0B1221] shadow-[0_1px_2px_rgba(11,18,33,0.04)]'
+                  : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#526077]'
+              }`}
+            >
+              {showStreakBadge ? (
+                <>
+                  <Eye className="w-3.5 h-3.5 text-[#0D9488]" />
+                  Room badge: On
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3.5 h-3.5 text-[#7C8BA1]" />
+                  Room badge: Off
+                </>
+              )}
+            </button>
+          )}
         </section>
 
         {/* Error */}
