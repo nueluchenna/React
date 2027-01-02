@@ -41,6 +41,7 @@ import { supabase } from '@/lib/supabase';
 import type { Room } from '@/types/database';
 import { calculatePomodoroState, type PomodoroPhase } from '@/lib/pomodoro';
 import { playGentleChime, playParticipantSound } from '@/lib/chime';
+import { trackEvent } from '@/lib/analytics';
 import { LIVEKIT_VIDEO_CONSTRAINTS, PRIVACY_NOTICE } from '@/lib/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRoomStore, type PreJoinConfig } from '@/store/useRoomStore';
@@ -208,6 +209,8 @@ function RoomControlBarWithPiP({
   const { localParticipant, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   const cameraTracks = useTracks([Track.Source.Camera], { onlySubscribed: false });
   const setPiPStatus = useRoomStore((s) => s.setPiPStatus);
+  const currentUserId = useAuthStore((s) => s.user?.id ?? null);
+  const wasPiPActiveRef = useRef(false);
 
   const handlePiPToggleCamera = useCallback(async () => {
     try {
@@ -268,6 +271,16 @@ function RoomControlBarWithPiP({
   });
 
   useEffect(() => {
+    if (isPiPActive && !wasPiPActiveRef.current && currentUserId) {
+      trackEvent('pip_opened', {
+        userId: currentUserId,
+        roomSlug: room.slug,
+      });
+    }
+    wasPiPActiveRef.current = isPiPActive;
+  }, [isPiPActive, currentUserId, room.slug]);
+
+  useEffect(() => {
     pipControllerRef.current = { openPiP, isSupported: isPiPSupported };
     setPiPStatus({
       isSupported: isPiPSupported,
@@ -286,6 +299,7 @@ function RoomControlBarWithPiP({
 
   return (
     <RoomControlBar
+      roomSlug={room.slug}
       roomMode={room.mode}
       focusMinutes={room.focus_minutes}
       breakMinutes={room.break_minutes}
@@ -628,6 +642,31 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
         url: data.url || import.meta.env.VITE_LIVEKIT_URL || '',
         roomSlug: targetSlug,
       });
+
+      trackEvent('room_joined', {
+        userId: user.id,
+        roomSlug: targetSlug,
+        meta: {
+          mode: room.mode,
+          camera_on: activeConfig.cameraEnabled,
+          blur_on: activeConfig.backgroundBlur,
+          has_tag: Boolean(activeConfig.courseTag?.trim()),
+        },
+      });
+      if (activeConfig.cameraEnabled) {
+        trackEvent('camera_enabled', {
+          userId: user.id,
+          roomSlug: targetSlug,
+          meta: { source: 'join' },
+        });
+      }
+      if (activeConfig.cameraEnabled && activeConfig.backgroundBlur) {
+        trackEvent('blur_enabled', {
+          userId: user.id,
+          roomSlug: targetSlug,
+          meta: { source: 'join' },
+        });
+      }
     } catch (err) {
       if (connectRequestIdRef.current !== requestId) return;
       setConnectionError(
@@ -704,6 +743,12 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
           : {}),
       };
 
+      trackEvent('breakout_switched', {
+        userId: user?.id ?? null,
+        roomSlug: targetSlug,
+        meta: { from_room: room.slug },
+      });
+
       setRoom(null);
       setLivekitAuth(null);
       setPreJoinConfig(nextConfig);
@@ -741,9 +786,15 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
       .update({ goal_completed: nextCompleted })
       .eq('id', sessionId);
     if (!error) {
+      if (nextCompleted && user?.id) {
+        trackEvent('goal_completed', {
+          userId: user.id,
+          roomSlug: room?.slug ?? slug ?? null,
+        });
+      }
       void refreshSessions();
     }
-  }, [localSession?.id, localSession?.goal_completed, refreshSessions]);
+  }, [localSession?.id, localSession?.goal_completed, refreshSessions, user?.id, room?.slug, slug]);
 
   const handleSaveLocalGoal = useCallback(
     async (goal: string, courseTag: string) => {
@@ -807,7 +858,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
   const handleInviteBuddy = useCallback(async () => {
     if (!room) return;
     const tag = localSession?.course_tag?.trim() || activeConfig?.courseTag?.trim();
-    const roomUrl = `${window.location.origin}/room/${room.slug}`;
+    const roomUrl = `${window.location.origin}/room/${room.slug}?ref=invite`;
     const inviteText = tag
       ? `I'm studying ${tag} in THD StudyRoom right now (${room.name}) — join the block: ${roomUrl}`
       : `I'm studying in THD StudyRoom right now (${room.name}) — join the block: ${roomUrl}`;
@@ -819,15 +870,25 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
           text: inviteText,
           url: roomUrl,
         });
+        trackEvent('invite_clicked', {
+          userId: user?.id ?? null,
+          roomSlug: room.slug,
+          meta: { method: 'native_share', has_tag: Boolean(tag) },
+        });
         return;
       }
       await navigator.clipboard.writeText(inviteText);
+      trackEvent('invite_clicked', {
+        userId: user?.id ?? null,
+        roomSlug: room.slug,
+        meta: { method: 'clipboard', has_tag: Boolean(tag) },
+      });
       setInviteCopied(true);
       window.setTimeout(() => setInviteCopied(false), 2500);
     } catch {
       // Fallback if clipboard API is unavailable or share cancelled
     }
-  }, [room, localSession?.course_tag, activeConfig?.courseTag]);
+  }, [room, localSession?.course_tag, activeConfig?.courseTag, user?.id]);
 
   const roomOptions: RoomOptions = useMemo(
     () => ({
@@ -1065,7 +1126,15 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
 
                 <button
                   type="button"
-                  onClick={toggleResetVote}
+                  onClick={() => {
+                    if (!hasVotedReset && user?.id) {
+                      trackEvent('pomodoro_reset_voted', {
+                        userId: user.id,
+                        roomSlug: room.slug,
+                      });
+                    }
+                    toggleResetVote();
+                  }}
                   title={
                     majorityNeeded <= 1
                       ? `Reset Pomodoro to ${room.focus_minutes}:00`
@@ -1319,6 +1388,7 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
       {(room.mode === 'pomodoro' || room.mode === 'discussion') && (
         <BreakChatDrawer
           roomId={room.id}
+          roomSlug={room.slug}
           isOpen={chatOpen}
           isBreakPhase={Boolean(isBreakPhase || room.mode === 'discussion')}
           onClose={() => setChatOpen(false)}
@@ -1338,7 +1408,19 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
         goalCompleted={localSession?.goal_completed ?? false}
         gridContainerRef={gridContainerRef}
         pipControllerRef={pipControllerRef}
-        onToggleBlur={() => setLocalBlurEnabled((prev) => !prev)}
+        onToggleBlur={() => {
+          setLocalBlurEnabled((prev) => {
+            const next = !prev;
+            if (next && user?.id) {
+              trackEvent('blur_enabled', {
+                userId: user.id,
+                roomSlug: room.slug,
+                meta: { source: 'dock' },
+              });
+            }
+            return next;
+          });
+        }}
         onToggleChat={handleToggleChat}
         onSelectVideoDevice={handleSelectVideoDevice}
         onReturnToRoom={() => navigate(`/room/${room.slug}`)}

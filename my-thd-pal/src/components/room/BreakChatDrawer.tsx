@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Coffee, Lock, MessageSquare, Send, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { trackEvent } from '@/lib/analytics';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export interface ChatMessage {
@@ -14,6 +15,7 @@ export interface ChatMessage {
 
 interface BreakChatDrawerProps {
   roomId: string;
+  roomSlug?: string;
   isOpen: boolean;
   isBreakPhase: boolean;
   onClose: () => void;
@@ -22,6 +24,7 @@ interface BreakChatDrawerProps {
 
 export function BreakChatDrawer({
   roomId,
+  roomSlug,
   isOpen,
   isBreakPhase,
   onClose,
@@ -92,6 +95,10 @@ export function BreakChatDrawer({
       type: 'broadcast',
       event: 'chat-message',
       payload: message,
+    });
+    trackEvent('chat_message_sent', {
+      userId: user.id,
+      roomSlug: roomSlug ?? null,
     });
   };
 

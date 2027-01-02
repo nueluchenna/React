@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Camera, CameraOff, Check, Flame, Sparkles, X } from 'lucide-react';
 import { DEGREE_PROGRAMS } from '@/lib/constants';
+import { trackEvent } from '@/lib/analytics';
 import { useAuthStore } from '@/store/useAuthStore';
 
 interface OnboardingModalProps {
@@ -50,6 +51,16 @@ export function OnboardingModal({ isFirstTime, onClose }: OnboardingModalProps) 
     if (result.error) {
       setError(result.error);
       return;
+    }
+
+    if (isFirstTime && user?.id) {
+      trackEvent('onboarding_completed', {
+        userId: user.id,
+        meta: {
+          degree: degreeProgram,
+          default_camera_on: defaultCameraOn,
+        },
+      });
     }
 
     onClose?.();

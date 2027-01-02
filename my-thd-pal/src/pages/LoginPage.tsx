@@ -9,6 +9,7 @@ import {
   Video,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { trackEvent } from '@/lib/analytics';
 import { isThdEmail, PRIVACY_NOTICE, THD_EMAIL_DOMAIN } from '@/lib/constants';
 import { Footer } from '@/components/Footer';
 
@@ -26,6 +27,7 @@ export function LoginPage() {
 
   // Surface Supabase redirect errors (e.g. expired link or university email pre-scanner)
   useEffect(() => {
+    trackEvent('login_view', { dedupeKey: 'login_view' });
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const searchParams = new URLSearchParams(window.location.search);
     const errCode = hashParams.get('error_code') || searchParams.get('error_code');
@@ -104,8 +106,10 @@ export function LoginPage() {
       return;
     }
 
+    trackEvent('otp_requested', { meta: { entry: 'login' } });
     setSubmittedEmail(normalized);
     setStep('otp');
+    trackEvent('otp_requested', { meta: { entry: 'login_resend' } });
     setResendCooldown(45);
     setInfo(
       `Check your THD inbox (${normalized}). Enter the 6-digit code below — or click the login link in the email.`,
@@ -123,7 +127,7 @@ export function LoginPage() {
     }
 
     setLoading(true);
-    const { error: verifyError } = await supabase.auth.verifyOtp({
+    const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
       email: submittedEmail,
       token: cleanedToken,
       type: 'email',
@@ -132,7 +136,13 @@ export function LoginPage() {
 
     if (verifyError) {
       setError(verifyError.message);
+      return;
     }
+
+    trackEvent('otp_verified', {
+      userId: verifyData.user?.id ?? null,
+      meta: { entry: 'login' },
+    });
   };
 
   const handleResend = async () => {
@@ -152,6 +162,7 @@ export function LoginPage() {
       setError(resendError.message);
       return;
     }
+    trackEvent('otp_requested', { meta: { entry: 'login_resend' } });
     setResendCooldown(45);
     setInfo(`A fresh code was sent to ${submittedEmail}.`);
   };

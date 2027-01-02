@@ -23,6 +23,7 @@ import {
   THD_EMAIL_DOMAIN,
 } from '@/lib/constants';
 import { calculatePomodoroState } from '@/lib/pomodoro';
+import { trackEvent } from '@/lib/analytics';
 import { useLobbyPresence } from '@/hooks/useRoomPresence';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Footer } from '@/components/Footer';
@@ -111,6 +112,13 @@ export function RoomInvitePreview({ slug }: RoomInvitePreviewProps) {
   const [resendCooldown, setResendCooldown] = useState(0);
 
   useEffect(() => {
+    trackEvent('invite_preview_view', {
+      roomSlug: slug,
+      dedupeKey: `invite_preview_view:${slug}`,
+    });
+  }, [slug]);
+
+  useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(interval);
   }, []);
@@ -189,8 +197,16 @@ export function RoomInvitePreview({ slug }: RoomInvitePreviewProps) {
       return;
     }
 
+    trackEvent('otp_requested', {
+      roomSlug: slug,
+      meta: { entry: 'invite_preview' },
+    });
     setSubmittedEmail(normalized);
     setStep('otp');
+    trackEvent('otp_requested', {
+      roomSlug: slug,
+      meta: { entry: 'invite_preview_resend' },
+    });
     setResendCooldown(45);
     setInfo(
       `Check your THD inbox (${normalized}). Enter the 6-digit code below — or click the link in the email to jump right into ${room.name}.`,
@@ -208,7 +224,7 @@ export function RoomInvitePreview({ slug }: RoomInvitePreviewProps) {
     }
 
     setLoading(true);
-    const { error: verifyError } = await supabase.auth.verifyOtp({
+    const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
       email: submittedEmail,
       token: cleanedToken,
       type: 'email',
@@ -217,7 +233,14 @@ export function RoomInvitePreview({ slug }: RoomInvitePreviewProps) {
 
     if (verifyError) {
       setError(verifyError.message);
+      return;
     }
+
+    trackEvent('otp_verified', {
+      userId: verifyData.user?.id ?? null,
+      roomSlug: slug,
+      meta: { entry: 'invite_preview' },
+    });
   };
 
   const handleResend = async () => {
@@ -236,6 +259,10 @@ export function RoomInvitePreview({ slug }: RoomInvitePreviewProps) {
       setError(resendError.message);
       return;
     }
+    trackEvent('otp_requested', {
+      roomSlug: slug,
+      meta: { entry: 'invite_preview_resend' },
+    });
     setResendCooldown(45);
     setInfo(`A fresh code was sent to ${submittedEmail}.`);
   };

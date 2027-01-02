@@ -43,6 +43,17 @@ export type Report = {
   created_at: string;
 };
 
+export type AnalyticsEventRow = {
+  id: number;
+  event_name: string;
+  user_id: string | null;
+  room_slug: string | null;
+  source: string | null;
+  device_type: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -158,6 +169,30 @@ export type Database = {
             columns: ['room_id'];
             isOneToOne: false;
             referencedRelation: 'rooms';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      analytics_events: {
+        Row: AnalyticsEventRow;
+        Insert: {
+          event_name: string;
+          user_id?: string | null;
+          room_slug?: string | null;
+          source?: string | null;
+          device_type?: string | null;
+          meta?: Record<string, unknown>;
+          created_at?: string;
+        };
+        Update: {
+          meta?: Record<string, unknown>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'analytics_events_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
         ];

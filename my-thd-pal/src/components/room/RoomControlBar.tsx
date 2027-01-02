@@ -28,10 +28,13 @@ import {
 } from 'lucide-react';
 import type { RoomMode } from '@/types/database';
 import type { PomodoroPhase } from '@/lib/pomodoro';
+import { trackEvent } from '@/lib/analytics';
 import { LIVEKIT_VIDEO_CONSTRAINTS } from '@/lib/constants';
+import { useAuthStore } from '@/store/useAuthStore';
 import { ScreenShareConfirmModal } from '@/components/room/ScreenShareConfirmModal';
 
 interface RoomControlBarProps {
+  roomSlug?: string;
   roomMode: RoomMode;
   focusMinutes?: number;
   breakMinutes?: number;
@@ -50,6 +53,7 @@ interface RoomControlBarProps {
 }
 
 export function RoomControlBar({
+  roomSlug,
   roomMode,
   focusMinutes = 50,
   breakMinutes = 10,
@@ -67,6 +71,7 @@ export function RoomControlBar({
   onLeave,
 }: RoomControlBarProps) {
   const livekitRoom = useRoomContext();
+  const currentUserId = useAuthStore((s) => s.user?.id ?? null);
   const {
     localParticipant,
     cameraTrack: cameraPublication,
@@ -259,8 +264,9 @@ export function RoomControlBar({
     setMediaError(null);
     setBusyControl('camera');
     try {
+      const enabling = !isCameraEnabled;
       await localParticipant.setCameraEnabled(
-        !isCameraEnabled,
+        enabling,
         {
           ...(videoDeviceId ? { deviceId: videoDeviceId } : { facingMode: 'user' }),
           resolution: {
@@ -277,6 +283,13 @@ export function RoomControlBar({
           simulcast: true,
         },
       );
+      if (enabling && currentUserId) {
+        trackEvent('camera_enabled', {
+          userId: currentUserId,
+          roomSlug: roomSlug ?? null,
+          meta: { source: 'dock' },
+        });
+      }
     } catch (err) {
       console.error('Camera toggle error:', err);
       setMediaError('Could not toggle camera. Check browser camera permissions.');
@@ -388,6 +401,12 @@ export function RoomControlBar({
           },
         },
       );
+      if (currentUserId) {
+        trackEvent('screen_share_started', {
+          userId: currentUserId,
+          roomSlug: roomSlug ?? null,
+        });
+      }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'NotAllowedError')) {
         console.error('Screen share error:', err);

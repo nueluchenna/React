@@ -115,8 +115,12 @@ export function LegalPage({ variant }: LegalPageProps) {
                   speichern Ihre <code>@stud.th-deg.de</code>-E-Mail-Adresse zur
                   Authentifizierung, Ihren frei gewählten Anzeigenamen, Ihren Studiengang, Ihre
                   Lernziele/Kurs-Tags während einer Session sowie im Bedarfsfall
-                  Sicherheitsmeldungen (Reports). Nachrichten im Pausen-Chat werden
-                  ausschließlich temporär per Broadcast übertragen und{' '}
+                  Sicherheitsmeldungen (Reports). Zur Verbesserung der Plattform erfassen wir
+                  zudem ohne Tracking-Cookies und ohne Speicherung von IP-Adressen
+                  grundlegende Nutzungsereignisse innerhalb der App (z.&nbsp;B. Seitenaufrufe,
+                  Einladungs-Klicks oder genutzte Raumfunktionen gemäß Art. 6 Abs. 1 lit. f
+                  DSGVO). Nachrichten im Pausen-Chat werden ausschließlich temporär per
+                  Broadcast übertragen und{' '}
                   <strong className="text-[#0B1221]">nicht gespeichert</strong>.
                 </p>
 

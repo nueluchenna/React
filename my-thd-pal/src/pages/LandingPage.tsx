@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -13,6 +14,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { PRIVACY_NOTICE } from '@/lib/constants';
+import { trackEvent } from '@/lib/analytics';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useLobbyPresence } from '@/hooks/useRoomPresence';
 import { Footer } from '@/components/Footer';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -70,6 +73,14 @@ const STEPS = [
 
 export function LandingPage() {
   const { totalOnline } = useLobbyPresence();
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+
+  useEffect(() => {
+    trackEvent('landing_view', {
+      userId,
+      dedupeKey: 'landing_view',
+    });
+  }, [userId]);
 
   return (
     <div className="min-h-screen bg-white text-[#0B1221] flex flex-col">
