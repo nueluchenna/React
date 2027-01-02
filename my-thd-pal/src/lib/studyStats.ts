@@ -1,6 +1,8 @@
 export interface SessionTimeRange {
   joined_at: string;
   left_at: string | null;
+  last_seen_at?: string | null;
+  room_mode?: string | null;
 }
 
 export interface UserStudyStats {
@@ -16,6 +18,7 @@ const MIN_MINUTES_FOR_STUDY_DAY = 20;
 const POMODORO_UNIT_MINUTES = 25;
 const MAX_SINGLE_SESSION_MINUTES = 240;
 const MAX_ACTIVE_UNCLOSED_AGE_MS = 6 * 60 * 60 * 1000;
+const HEARTBEAT_STALE_GRACE_MS = 3 * 60 * 1000; // 3 min grace over 60s heartbeat
 
 function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -53,6 +56,10 @@ export function computeStudyStats(
   const minutesByDay = new Map<string, number>();
 
   for (const s of sessions) {
+    // Only Focus Rooms (Silent Library & Pomodoro) count toward Focus Minutes,
+    // Pomodoro blocks, and Study Streaks — exclude open-mic Breakout Rooms.
+    if (s.room_mode === 'discussion') continue;
+
     const startMs = new Date(s.joined_at).getTime();
     if (!Number.isFinite(startMs) || startMs > nowMs) continue;
 
@@ -61,10 +68,17 @@ export function computeStudyStats(
       endMs = new Date(s.left_at).getTime();
       if (!Number.isFinite(endMs) || endMs <= startMs) continue;
     } else {
-      // Unclosed session: only count if it started within the last 6 hours
-      const ageMs = nowMs - startMs;
-      if (ageMs > MAX_ACTIVE_UNCLOSED_AGE_MS) continue;
-      endMs = nowMs;
+      const lastSeenMs = s.last_seen_at ? new Date(s.last_seen_at).getTime() : NaN;
+      if (Number.isFinite(lastSeenMs) && lastSeenMs >= startMs) {
+        // Active room tabs send a heartbeat every 60s. If > 3 min since last heartbeat,
+        // the tab closed or disconnected without Leave — stop counting at last_seen_at.
+        endMs = nowMs - lastSeenMs <= HEARTBEAT_STALE_GRACE_MS ? nowMs : lastSeenMs;
+      } else {
+        const ageMs = nowMs - startMs;
+        if (ageMs > MAX_ACTIVE_UNCLOSED_AGE_MS) continue;
+        endMs = nowMs;
+      }
+      if (endMs <= startMs) continue;
     }
 
     const durationMin = Math.min(

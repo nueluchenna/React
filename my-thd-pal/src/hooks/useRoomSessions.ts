@@ -61,21 +61,44 @@ export function useRoomSessions(roomId: string | null) {
       }
 
       // Compute rest-day-friendly streak & today's Pomodoros for active participants
+      // (Focus Rooms only + bounded by last_seen_at heartbeat)
       const sinceIso = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
       const { data: historyRows } = await supabase
         .from('room_sessions')
-        .select('user_id, joined_at, left_at')
+        .select('user_id, joined_at, left_at, last_seen_at, rooms(mode)')
         .in('user_id', userIds)
         .gte('joined_at', sinceIso)
         .order('joined_at', { ascending: false })
         .limit(1000);
 
       if (historyRows) {
-        const grouped = new Map<string, { joined_at: string; left_at: string | null }[]>();
-        for (const row of historyRows) {
-          const list = grouped.get(row.user_id) ?? [];
-          list.push({ joined_at: row.joined_at, left_at: row.left_at });
-          grouped.set(row.user_id, list);
+        const grouped = new Map<
+          string,
+          {
+            joined_at: string;
+            left_at: string | null;
+            last_seen_at?: string | null;
+            room_mode?: string | null;
+          }[]
+        >();
+        for (const rawRow of historyRows as unknown as {
+          user_id: string;
+          joined_at: string;
+          left_at: string | null;
+          last_seen_at?: string | null;
+          rooms?: { mode?: string } | { mode?: string }[] | null;
+        }[]) {
+          const list = grouped.get(rawRow.user_id) ?? [];
+          const rm = Array.isArray(rawRow.rooms)
+            ? (rawRow.rooms[0]?.mode ?? null)
+            : (rawRow.rooms?.mode ?? null);
+          list.push({
+            joined_at: rawRow.joined_at,
+            left_at: rawRow.left_at,
+            last_seen_at: rawRow.last_seen_at ?? null,
+            room_mode: rm,
+          });
+          grouped.set(rawRow.user_id, list);
         }
         const nowMs = Date.now();
         for (const uid of userIds) {

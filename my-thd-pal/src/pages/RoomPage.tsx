@@ -424,15 +424,48 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
     };
   }, [breakoutMenuOpen]);
 
-  const closeActiveSession = useCallback(async () => {
-    const sessionId = activeSessionIdRef.current;
-    if (!sessionId) return;
-    activeSessionIdRef.current = null;
-    await supabase
-      .from('room_sessions')
-      .update({ left_at: new Date().toISOString() })
-      .eq('id', sessionId);
-  }, []);
+  const closeActiveSession = useCallback(
+    async (options?: { keepalive?: boolean }) => {
+      const sessionId = activeSessionIdRef.current;
+      if (!sessionId) return;
+      activeSessionIdRef.current = null;
+      const nowIso = new Date().toISOString();
+
+      if (options?.keepalive) {
+        const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+        const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+        const accessToken = useAuthStore.getState().session?.access_token;
+
+        if (supabaseUrl && anonKey && accessToken) {
+          try {
+            void fetch(
+              `${supabaseUrl}/rest/v1/room_sessions?id=eq.${encodeURIComponent(sessionId)}&left_at=is.null`,
+              {
+                method: 'PATCH',
+                keepalive: true,
+                headers: {
+                  apikey: anonKey,
+                  Authorization: `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json',
+                  Prefer: 'return=minimal',
+                },
+                body: JSON.stringify({ left_at: nowIso, last_seen_at: nowIso }),
+              },
+            ).catch(() => {});
+            return;
+          } catch {
+            // Fall through to standard update
+          }
+        }
+      }
+
+      await supabase
+        .from('room_sessions')
+        .update({ left_at: nowIso, last_seen_at: nowIso })
+        .eq('id', sessionId);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (activeConfig) {
@@ -686,14 +719,36 @@ export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {
     void connectToRoom();
   }, [room, activeConfig, slug, livekitAuth, connectToRoom]);
 
+  // 60-second heartbeat while connected in a room so unclosed/crashed tabs never inflate study hours
+  useEffect(() => {
+    if (!livekitAuth) return;
+
+    const sendHeartbeat = () => {
+      const sessionId = activeSessionIdRef.current;
+      if (!sessionId) return;
+      void supabase
+        .from('room_sessions')
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq('id', sessionId)
+        .is('left_at', null);
+    };
+
+    const firstTimer = window.setTimeout(sendHeartbeat, 30_000);
+    const interval = window.setInterval(sendHeartbeat, 60_000);
+    return () => {
+      window.clearTimeout(firstTimer);
+      window.clearInterval(interval);
+    };
+  }, [livekitAuth]);
+
   useEffect(() => {
     const handlePageHide = () => {
-      void closeActiveSession();
+      void closeActiveSession({ keepalive: true });
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
-      void closeActiveSession();
+      void closeActiveSession({ keepalive: true });
     };
   }, [closeActiveSession]);
 

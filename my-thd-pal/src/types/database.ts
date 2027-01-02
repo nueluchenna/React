@@ -31,6 +31,7 @@ export type RoomSession = {
   goal_completed: boolean;
   course_tag: string | null;
   joined_at: string;
+  last_seen_at?: string;
   left_at: string | null;
 };
 
@@ -111,12 +112,14 @@ export type Database = {
           goal_completed?: boolean;
           course_tag?: string | null;
           joined_at?: string;
+          last_seen_at?: string;
           left_at?: string | null;
         };
         Update: {
           current_goal?: string;
           goal_completed?: boolean;
           course_tag?: string | null;
+          last_seen_at?: string;
           left_at?: string | null;
         };
         Relationships: [

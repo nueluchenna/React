@@ -276,7 +276,9 @@ export function AdminUsagePage() {
       supabase.from('rooms').select('*'),
       supabase
         .from('room_sessions')
-        .select('id, room_id, user_id, current_goal, goal_completed, course_tag, joined_at, left_at')
+        .select(
+          'id, room_id, user_id, current_goal, goal_completed, course_tag, joined_at, last_seen_at, left_at',
+        )
         .order('joined_at', { ascending: false })
         .limit(5000),
       supabase
@@ -355,7 +357,17 @@ export function AdminUsagePage() {
 
     const getBoundedMinutes = (s: RoomSession) => {
       const joinedMs = new Date(s.joined_at).getTime();
-      const leftMs = s.left_at ? new Date(s.left_at).getTime() : nowMs;
+      let leftMs: number;
+      if (s.left_at) {
+        leftMs = new Date(s.left_at).getTime();
+      } else {
+        const lastSeenMs = s.last_seen_at ? new Date(s.last_seen_at).getTime() : NaN;
+        if (Number.isFinite(lastSeenMs) && lastSeenMs >= joinedMs) {
+          leftMs = nowMs - lastSeenMs <= 3 * 60_000 ? nowMs : lastSeenMs;
+        } else {
+          leftMs = nowMs;
+        }
+      }
       const raw = Math.max(0, (leftMs - joinedMs) / 60_000);
       return s.left_at ? raw : Math.min(raw, MAX_SINGLE_SESSION_MINUTES);
     };
