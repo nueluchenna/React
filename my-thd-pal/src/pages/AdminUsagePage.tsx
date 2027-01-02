@@ -154,13 +154,15 @@ export function AdminUsagePage() {
 
   const metrics = useMemo(() => {
     const nowMs = Date.now();
-    const startOfTodayUtc = new Date();
-    startOfTodayUtc.setUTCHours(0, 0, 0, 0);
-    const todayMs = startOfTodayUtc.getTime();
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayMs = startOfToday.getTime();
 
     let totalParticipantMinutes = 0;
-    let activeNowUsers = new Set<string>();
-    let monthlyActiveUsers = new Set<string>();
+    let todayParticipantMinutes = 0;
+    const activeNowUsers = new Set<string>();
+    const monthlyActiveUsers = new Set<string>();
+    const todayActiveUsers = new Set<string>();
     let todaySessionsCount = 0;
 
     for (const s of monthSessions) {
@@ -181,15 +183,22 @@ export function AdminUsagePage() {
 
       if (joinedMs >= todayMs) {
         todaySessionsCount += 1;
+        todayActiveUsers.add(s.user_id);
+        todayParticipantMinutes += boundedMinutes;
       }
     }
 
     const verifiedProfiles = profiles.filter((p) => Boolean(p.display_name?.trim()));
-    const pendingVerificationCount = profiles.length - verifiedProfiles.length;
+    const pendingProfiles = profiles.filter((p) => !p.display_name?.trim());
+    const pendingVerificationCount = pendingProfiles.length;
 
     const todaySignups = verifiedProfiles.filter(
       (p) => new Date(p.created_at).getTime() >= todayMs,
     ).length;
+    const todayPendingSignups = pendingProfiles.filter(
+      (p) => new Date(p.created_at).getTime() >= todayMs,
+    ).length;
+    const todayOtpEmailsEstimate = todaySignups + todayPendingSignups;
 
     // Conservative 360p/15fps (300 kbps) egress estimate:
     // ~0.135 GB per participant-hour * ~3 avg peers receiving = ~0.405 GB per participant-hour
@@ -210,9 +219,13 @@ export function AdminUsagePage() {
       monthlyActiveUsers: monthlyActiveUsers.size,
       activeNowCount: activeNowUsers.size,
       totalParticipantMinutes: Math.round(totalParticipantMinutes),
+      todayParticipantMinutes: Math.round(todayParticipantMinutes),
       participantHours,
       estimatedEgressGb,
       todaySignups,
+      todayPendingSignups,
+      todayOtpEmailsEstimate,
+      todayActiveUsersCount: todayActiveUsers.size,
       todaySessionsCount,
       monthSessionsCount: monthSessions.length,
       degreeBreakdown,
@@ -232,8 +245,7 @@ export function AdminUsagePage() {
   const mauPct =
     (metrics.totalUsers / FREE_TIER_LIMITS.supabaseMonthlyActiveUsers) * 100;
   const dailyEmailProxyPct =
-    ((metrics.todaySignups + metrics.todaySessionsCount) / FREE_TIER_LIMITS.brevoDailyEmails) *
-    100;
+    (metrics.todayOtpEmailsEstimate / FREE_TIER_LIMITS.brevoDailyEmails) * 100;
 
   const overallWarning = minutesPct >= 75 || egressPct >= 75 || concurrentPct >= 75;
 
@@ -317,7 +329,7 @@ export function AdminUsagePage() {
             usedLabel={`${metrics.estimatedEgressGb.toFixed(2)} GB`}
             limitLabel="20,000 GB (20 TB)"
             percent={egressPct}
-            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers on wss://livekit.tgbuilds.de (Nuremberg CX22)."
+            subtext="Estimated at 360p/15fps (300 kbps) with ~3 peers on wss://tgbuilds.de (Nuremberg CX22)."
             icon={Gauge}
           />
 
@@ -340,14 +352,73 @@ export function AdminUsagePage() {
           />
         </section>
 
-        {/* Brevo Daily Activity + Degree Program Breakdown */}
+        {/* Today's Study Activity Strip */}
+        <section className="bg-[#F4F6F9] rounded-3xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#526077]">
+              <Activity className="w-4 h-4 text-[#2563EB]" />
+              Today&apos;s Study Activity
+            </span>
+            <span className="text-xs font-medium text-[#7C8BA1]">
+              Local calendar day · Room joins don&apos;t send login emails
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                Students Today
+              </p>
+              <p className="text-2xl font-display font-extrabold text-[#0B1221] tabular-nums">
+                {metrics.todayActiveUsersCount}
+              </p>
+              <p className="text-[11px] text-[#7C8BA1]">Distinct students in rooms</p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                Study Time Today
+              </p>
+              <p className="text-2xl font-display font-extrabold text-[#0B1221] tabular-nums">
+                {metrics.todayParticipantMinutes}m
+              </p>
+              <p className="text-[11px] text-[#7C8BA1]">Logged across all rooms</p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                Room Joins Today
+              </p>
+              <p className="text-2xl font-display font-extrabold text-[#0B1221] tabular-nums">
+                {metrics.todaySessionsCount}
+              </p>
+              <p className="text-[11px] text-[#7C8BA1]">Includes Breakout hops</p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 shadow-[0_1px_2px_rgba(11,18,33,0.04)] space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526077]">
+                New Signups Today
+              </p>
+              <p className="text-2xl font-display font-extrabold text-[#0B1221] tabular-nums">
+                {metrics.todaySignups}
+              </p>
+              <p className="text-[11px] text-[#7C8BA1]">
+                {metrics.todayPendingSignups > 0
+                  ? `+${metrics.todayPendingSignups} pending code`
+                  : 'Verified THD students'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Brevo Daily Email Cap + Degree Program Breakdown */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <KpiBarCard
-            label="Today's Activity vs. Brevo Cap"
-            usedLabel={`${metrics.todaySignups + metrics.todaySessionsCount}`}
+            label="Brevo Signup Emails Today"
+            usedLabel={`${metrics.todayOtpEmailsEstimate}`}
             limitLabel={`${FREE_TIER_LIMITS.brevoDailyEmails} emails/day`}
             percent={dailyEmailProxyPct}
-            subtext={`${metrics.todaySignups} new signups + ${metrics.todaySessionsCount} room joins today. Brevo Free allows 300 login emails/day.`}
+            subtext={`${metrics.todaySignups} verified + ${metrics.todayPendingSignups} pending new-account codes today. Returning students stay signed in automatically (check Brevo for exact re-login sends).`}
             icon={Mail}
           />
 
