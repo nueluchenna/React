@@ -13,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { PRIVACY_NOTICE } from '@/lib/constants';
+import { useLobbyPresence } from '@/hooks/useRoomPresence';
 import { Footer } from '@/components/Footer';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
@@ -68,6 +69,8 @@ const STEPS = [
 ];
 
 export function LandingPage() {
+  const { totalOnline } = useLobbyPresence();
+
   return (
     <div className="min-h-screen bg-white text-[#0B1221] flex flex-col">
       {/* Top Bar */}
@@ -98,9 +101,13 @@ export function LandingPage() {
       <main className="flex-1">
         {/* Hero */}
         <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-14 sm:pt-24 pb-16 sm:pb-20 text-center space-y-7">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8] tabular-nums">
             <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488]" />
-            <span>Only for TH Deggendorf (@stud.th-deg.de)</span>
+            <span>
+              {totalOnline > 0
+                ? `${totalOnline} THD ${totalOnline === 1 ? 'student' : 'students'} studying live right now`
+                : 'Only for TH Deggendorf (@stud.th-deg.de)'}
+            </span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-display font-extrabold tracking-tight leading-[1.06] text-[#0B1221]">

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Loader2 } from 'lucide-react';
@@ -10,6 +10,7 @@ import { LobbyPage } from '@/pages/LobbyPage';
 import { RoomPage } from '@/pages/RoomPage';
 import { LegalPage } from '@/pages/LegalPage';
 import { AdminUsagePage } from '@/pages/AdminUsagePage';
+import { RoomInvitePreview } from '@/components/RoomInvitePreview';
 
 function FullScreenLoader() {
   return (
@@ -26,6 +27,14 @@ function HomeRoute() {
   const { user, initialized } = useAuthStore();
   if (!initialized) return <FullScreenLoader />;
   return user ? <LobbyPage /> : <LandingPage />;
+}
+
+function RoomRoute() {
+  const { slug } = useParams<{ slug: string }>();
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <FullScreenLoader />;
+  if (!user) return <RoomInvitePreview slug={slug ?? 'pomodoro-50-10'} />;
+  return <RoomPage />;
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -63,14 +72,7 @@ export default function App() {
             </RedirectIfAuthed>
           }
         />
-        <Route
-          path="/room/:slug"
-          element={
-            <RequireAuth>
-              <RoomPage />
-            </RequireAuth>
-          }
-        />
+        <Route path="/room/:slug" element={<RoomRoute />} />
         <Route
           path="/admin"
           element={
