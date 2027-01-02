@@ -289,11 +289,23 @@ function RoomControlBarWithPiP({
   );
 }
 
-export function RoomPage() {
-  const { slug } = useParams<{ slug: string }>();
+interface RoomPageProps {
+  roomSlug?: string;
+  isBackgrounded?: boolean;
+}
+
+export function RoomPage({ roomSlug, isBackgrounded = false }: RoomPageProps = {}) {
+  const params = useParams<{ slug: string }>();
+  const slug = roomSlug ?? params.slug;
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { preJoinConfig, setPreJoinConfig, clearPreJoinConfig } = useRoomStore();
+  const {
+    preJoinConfig,
+    leaveRequestedAt,
+    setPreJoinConfig,
+    setActiveRoomName,
+    clearPreJoinConfig,
+  } = useRoomStore();
 
   const [room, setRoom] = useState<Room | null>(null);
   const [loadingRoom, setLoadingRoom] = useState(true);
@@ -381,6 +393,16 @@ export function RoomPage() {
     };
   }, [breakoutMenuOpen]);
 
+  const closeActiveSession = useCallback(async () => {
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId) return;
+    activeSessionIdRef.current = null;
+    await supabase
+      .from('room_sessions')
+      .update({ left_at: new Date().toISOString() })
+      .eq('id', sessionId);
+  }, []);
+
   useEffect(() => {
     if (activeConfig) {
       setLocalBlurEnabled(activeConfig.backgroundBlur);
@@ -396,6 +418,7 @@ export function RoomPage() {
 
     let cancelled = false;
     connectRequestIdRef.current += 1;
+    void closeActiveSession();
     setLoadingRoom(true);
     setRoomError(null);
     setRoom(null);
@@ -420,6 +443,7 @@ export function RoomPage() {
           setRoomError('Study room not found.');
         } else {
           setRoom(data);
+          setActiveRoomName(data.name);
         }
         setLoadingRoom(false);
       });
@@ -492,16 +516,6 @@ export function RoomPage() {
 
     prevPhaseRef.current = currentPhase;
   }, [pomodoroState, chimeMuted]);
-
-  const closeActiveSession = useCallback(async () => {
-    const sessionId = activeSessionIdRef.current;
-    if (!sessionId) return;
-    activeSessionIdRef.current = null;
-    await supabase
-      .from('room_sessions')
-      .update({ left_at: new Date().toISOString() })
-      .eq('id', sessionId);
-  }, []);
 
   const connectToRoom = useCallback(async () => {
     if (!room || !activeConfig || !user || !slug) return;
@@ -619,15 +633,23 @@ export function RoomPage() {
     setLeaveModalOpen(false);
     await closeActiveSession();
     clearPreJoinConfig();
-    navigate('/');
-  }, [closeActiveSession, clearPreJoinConfig, navigate]);
+    if (!isBackgrounded) {
+      navigate('/');
+    }
+  }, [closeActiveSession, clearPreJoinConfig, isBackgrounded, navigate]);
+
+  useEffect(() => {
+    if (!leaveRequestedAt) return;
+    void handleLeaveRoom();
+  }, [leaveRequestedAt, handleLeaveRoom]);
 
   const handleOpenPiPFromModal = useCallback(async () => {
     setLeaveModalOpen(false);
     if (pipControllerRef.current?.isSupported) {
       await pipControllerRef.current.openPiP();
     }
-  }, []);
+    navigate('/');
+  }, [navigate]);
 
   const handleSwitchRoom = useCallback(
     async (targetSlug: string, options?: { saveReturnToCurrent?: boolean }) => {
@@ -1324,8 +1346,8 @@ export function RoomPage() {
                   Leave or Pop Out?
                 </h2>
                 <p className="text-xs text-[#526077] leading-relaxed">
-                  Stay live in {room.name} with a floating Picture-in-Picture window, or leave
-                  the study room.
+                  Keep {room.name} running in Picture-in-Picture while returning to the lobby, or
+                  leave the study room.
                 </p>
               </div>
               <button
@@ -1346,7 +1368,7 @@ export function RoomPage() {
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
                 >
                   <PictureInPicture2 className="w-4 h-4" />
-                  Pop Out (Picture-in-Picture)
+                  Pop Out &amp; Go to Lobby
                 </button>
               )}
 

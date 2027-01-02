@@ -8,9 +8,11 @@ import {
   Eye,
   EyeOff,
   Flame,
+  LogOut,
   MessageSquare,
   Mic,
   MicOff,
+  PictureInPicture2,
   ShieldCheck,
   Target,
   Users,
@@ -33,7 +35,8 @@ import { PreJoinModal } from '@/components/PreJoinModal';
 export function LobbyPage() {
   const navigate = useNavigate();
   const { user, profile, loadingProfile, updateProfile } = useAuthStore();
-  const { setPreJoinConfig } = useRoomStore();
+  const { preJoinConfig, activeRoomName, setPreJoinConfig, requestLeaveActiveRoom } =
+    useRoomStore();
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(true);
@@ -117,6 +120,14 @@ export function LobbyPage() {
 
   const needsOnboarding = !loadingProfile && (!profile || !profile.display_name?.trim());
 
+  const handleOpenRoomCard = (room: Room) => {
+    if (preJoinConfig && preJoinConfig.roomSlug === room.slug) {
+      navigate(`/room/${room.slug}`);
+      return;
+    }
+    setSelectedRoom(room);
+  };
+
   const handleConfirmJoin = (config: PreJoinConfig) => {
     setPreJoinConfig(config);
     setSelectedRoom(null);
@@ -148,6 +159,44 @@ export function LobbyPage() {
             {totalOnline} {totalOnline === 1 ? 'student' : 'students'} studying now
           </div>
         </section>
+
+        {/* Active Backgrounded / PiP Room Banner */}
+        {preJoinConfig && (
+          <section className="bg-[#EFF6FF] rounded-3xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-white text-[#2563EB] flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(11,18,33,0.06)]">
+                <PictureInPicture2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-display font-bold text-[#0B1221] truncate">
+                  Live in {activeRoomName ?? 'Study Room'}
+                </p>
+                <p className="text-xs text-[#1D4ED8]">
+                  Running in Picture-in-Picture — return anytime or join a different room below.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate(`/room/${preJoinConfig.roomSlug}`)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+              >
+                Return to Room
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={requestLeaveActiveRoom}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FEE2E2] hover:bg-[#FECDD3] text-[#BE123C] text-xs font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Leave
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Persistent Privacy Callout */}
         <section className="bg-[#F0FDFA] rounded-3xl px-5 py-4 flex items-center gap-3">
@@ -389,10 +438,12 @@ export function LobbyPage() {
 
                         <button
                           type="button"
-                          onClick={() => setSelectedRoom(room)}
+                          onClick={() => handleOpenRoomCard(room)}
                           className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
                         >
-                          Join {room.name}
+                          {preJoinConfig?.roomSlug === room.slug
+                            ? `Return to ${room.name}`
+                            : `Join ${room.name}`}
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       </article>
@@ -482,10 +533,12 @@ export function LobbyPage() {
 
                           <button
                             type="button"
-                            onClick={() => setSelectedRoom(room)}
+                            onClick={() => handleOpenRoomCard(room)}
                             className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221] text-sm font-semibold transition cursor-pointer"
                           >
-                            Join {room.name}
+                            {preJoinConfig?.roomSlug === room.slug
+                              ? `Return to ${room.name}`
+                              : `Join ${room.name}`}
                             <ArrowRight className="w-4 h-4" />
                           </button>
                         </article>

@@ -1,9 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useMatch, useParams } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useRoomStore } from '@/store/useRoomStore';
 import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { LobbyPage } from '@/pages/LobbyPage';
@@ -34,7 +35,35 @@ function RoomRoute() {
   const { user, initialized } = useAuthStore();
   if (!initialized) return <FullScreenLoader />;
   if (!user) return <RoomInvitePreview slug={slug ?? 'pomodoro-50-10'} />;
-  return <RoomPage />;
+  // Rendered persistently by PersistentRoomHost so PiP stays alive while browsing the Lobby
+  return null;
+}
+
+function PersistentRoomHost() {
+  const roomMatch = useMatch('/room/:slug');
+  const { user, initialized } = useAuthStore();
+  const preJoinConfig = useRoomStore((s) => s.preJoinConfig);
+
+  if (!initialized || !user) return null;
+
+  const routeSlug = roomMatch?.params.slug ?? null;
+  const activeSlug = routeSlug ?? preJoinConfig?.roomSlug ?? null;
+  if (!activeSlug) return null;
+
+  const isVisible = Boolean(routeSlug);
+
+  return (
+    <div
+      className={
+        isVisible
+          ? 'contents'
+          : 'fixed -left-[9999px] top-0 w-px h-px opacity-0 pointer-events-none overflow-hidden'
+      }
+      aria-hidden={!isVisible}
+    >
+      <RoomPage roomSlug={activeSlug} isBackgrounded={!isVisible} />
+    </div>
+  );
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -61,6 +90,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <PersistentRoomHost />
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/welcome" element={<LandingPage />} />

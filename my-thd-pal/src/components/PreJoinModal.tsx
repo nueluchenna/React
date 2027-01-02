@@ -55,6 +55,7 @@ export function PreJoinModal({
 
   const supportsCanvasBlur =
     typeof window !== 'undefined' && supportsBackgroundProcessors();
+  const isBreakoutRoom = room.mode === 'discussion';
 
   // Enumerate available cameras
   const refreshVideoDevices = async () => {
@@ -198,7 +199,7 @@ export function PreJoinModal({
     setFormError(null);
 
     const trimmedGoal = goal.trim();
-    if (trimmedGoal.length < 3) {
+    if (!isBreakoutRoom && trimmedGoal.length < 3) {
       setFormError('Write one short study goal for this session (at least 3 characters).');
       return;
     }
@@ -212,8 +213,8 @@ export function PreJoinModal({
 
     onConfirmJoin({
       roomSlug: room.slug,
-      goal: trimmedGoal,
-      courseTag: courseTag.trim(),
+      goal: isBreakoutRoom ? '' : trimmedGoal,
+      courseTag: isBreakoutRoom ? '' : courseTag.trim(),
       cameraEnabled,
       backgroundBlur: cameraEnabled && backgroundBlur,
       videoDeviceId: selectedDeviceId || undefined,
@@ -360,71 +361,75 @@ export function PreJoinModal({
           )}
         </div>
 
-        {/* Micro-Goal & Course Tag Form */}
+        {/* Goal & Course Tag Form (hidden for Breakout Rooms for instant 1-click entry) */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="micro-goal"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526077]"
-              >
-                <Target className="w-3.5 h-3.5 text-[#0D9488]" />
-                1 Study Goal for this session
-              </label>
-              <span className="text-[11px] text-[#7C8BA1] tabular-nums">{goal.length}/140</span>
-            </div>
-            <input
-              id="micro-goal"
-              type="text"
-              value={goal}
-              onChange={(e) => {
-                setGoal(e.target.value.slice(0, 140));
-                if (formError) setFormError(null);
-              }}
-              placeholder="e.g. Finish Control Engineering Sheet 4"
-              required
-              autoFocus
-              className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none transition"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label
-              htmlFor="course-tag"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526077]"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[#2563EB]" />
-              Course / Exam Tag <span className="text-[#7C8BA1] normal-case">(optional)</span>
-            </label>
-            <input
-              id="course-tag"
-              type="text"
-              value={courseTag}
-              onChange={(e) => setCourseTag(e.target.value.slice(0, 40))}
-              placeholder="e.g. Mathe 2, Thermodynamik, Algorithmen"
-              className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none transition"
-            />
-
-            {activeTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] text-[#7C8BA1] mr-1">Active in room:</span>
-                {activeTags.slice(0, 5).map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setCourseTag(tag)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                      courseTag.trim().toLowerCase() === tag.toLowerCase()
-                        ? 'bg-[#2563EB] text-white'
-                        : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
-                    }`}
+          {!isBreakoutRoom && (
+            <>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="micro-goal"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526077]"
                   >
-                    {tag}
-                  </button>
-                ))}
+                    <Target className="w-3.5 h-3.5 text-[#0D9488]" />
+                    1 Study Goal for this session
+                  </label>
+                  <span className="text-[11px] text-[#7C8BA1] tabular-nums">{goal.length}/140</span>
+                </div>
+                <input
+                  id="micro-goal"
+                  type="text"
+                  value={goal}
+                  onChange={(e) => {
+                    setGoal(e.target.value.slice(0, 140));
+                    if (formError) setFormError(null);
+                  }}
+                  placeholder="e.g. Finish Control Engineering Sheet 4"
+                  required
+                  autoFocus
+                  className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-3 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none transition"
+                />
               </div>
-            )}
-          </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="course-tag"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#526077]"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#2563EB]" />
+                  Course / Exam Tag <span className="text-[#7C8BA1] normal-case">(optional)</span>
+                </label>
+                <input
+                  id="course-tag"
+                  type="text"
+                  value={courseTag}
+                  onChange={(e) => setCourseTag(e.target.value.slice(0, 40))}
+                  placeholder="e.g. Mathe 2, Thermodynamik, Algorithmen"
+                  className="w-full bg-[#F4F6F9] border border-transparent focus:border-[#2563EB] focus:bg-white rounded-2xl px-4 py-2.5 text-sm text-[#0B1221] placeholder:text-[#7C8BA1] focus:outline-none transition"
+                />
+
+                {activeTags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] text-[#7C8BA1] mr-1">Active in room:</span>
+                    {activeTags.slice(0, 5).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setCourseTag(tag)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                          courseTag.trim().toLowerCase() === tag.toLowerCase()
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#EBF0F5] hover:bg-[#E1E8F0] text-[#0B1221]'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           {formError && (
             <div className="rounded-2xl bg-[#FEE2E2] px-4 py-2.5 text-xs font-medium text-[#BE123C]">
@@ -450,7 +455,7 @@ export function PreJoinModal({
               type="submit"
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition cursor-pointer"
             >
-              Enter Study Room
+              {isBreakoutRoom ? 'Enter Breakout Room' : 'Enter Study Room'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

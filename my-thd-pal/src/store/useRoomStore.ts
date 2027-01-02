@@ -13,12 +13,21 @@ export interface PreJoinConfig {
 
 interface RoomStoreState {
   preJoinConfig: PreJoinConfig | null;
+  activeRoomName: string | null;
+  leaveRequestedAt: number | null;
   setPreJoinConfig: (config: PreJoinConfig) => void;
+  setActiveRoomName: (name: string | null) => void;
+  requestLeaveActiveRoom: () => void;
   clearPreJoinConfig: () => void;
 }
 
 export const useRoomStore = create<RoomStoreState>((set) => ({
   preJoinConfig: null,
+  activeRoomName: null,
+  leaveRequestedAt: null,
   setPreJoinConfig: (config) => set({ preJoinConfig: config }),
-  clearPreJoinConfig: () => set({ preJoinConfig: null }),
+  setActiveRoomName: (name) => set({ activeRoomName: name }),
+  requestLeaveActiveRoom: () => set({ leaveRequestedAt: Date.now() }),
+  clearPreJoinConfig: () =>
+    set({ preJoinConfig: null, activeRoomName: null, leaveRequestedAt: null }),
 }));
